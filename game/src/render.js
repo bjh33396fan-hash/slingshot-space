@@ -316,5 +316,13 @@ export function drawChart(ctx, state, plan, time) {
   }
   towLine(ctx, cam, state, time);
   const s = toScreen(cam, state.ship.x, state.ship.y);
-  paintShip(ctx, s.x, s.y, state.ship.angle, 26, state.ship.burning, time);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,180,84,0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  paintShip(ctx, s.x, s.y, state.ship.angle, 40, state.ship.burning, time);
+  label(ctx, s.x, s.y - 52, 'SKIFF', `FUEL ${Math.round(state.ship.fuel)}`, '#ffb454');
 }

@@ -66,7 +66,7 @@ export function pilot(state, goal) {
     coastCheck = { goal, pass: course(state, 40, 8, STEP * 3).passes.get(goal) };
   }
   const pass = coastCheck === undefined ? undefined : coastCheck.pass;
-  const coasting = (!inRange && pass !== undefined && pass.d < SCAN.range * 0.6) || (state.swing !== null && state.swing.id !== goal);
+  const coasting = (!inRange && pass !== undefined && pass.d < SCAN.range * 0.6) || state.swing !== null;
 
   // Wanted velocity: toward the goal at cruise speed, slowing to orbit speed when close.
   const speed = inRange ? 60 : Math.min(CRUISE, 40 + dist * 0.25);
