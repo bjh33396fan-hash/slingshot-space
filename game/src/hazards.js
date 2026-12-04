@@ -1,0 +1,14 @@
+// ROLE: the dangers of the Halyard Reach, as data: 4 hazard zones (a solar flare shell, a rock
+// belt, an ion storm and a gravity shear), each a row with where it is, how big, and what it costs
+// per second inside. world.js applies every row the same way; render.js paints each by its kind.
+//
+// kind   flare (hull), belt (hull, worse when fast), storm (fuel), shear (shoves the ship sideways)
+// hull   hull lost per second inside; fuel: fuel lost per second inside
+// fast   for belts: above this speed the hull loss doubles
+
+export const HAZARDS = [
+  { id: 'cinder-flare', name: 'Cinder flare shell', kind: 'flare', x: 4300, y: -3900, r: 1150, hull: 3, fuel: 0 },
+  { id: 'teeth', name: 'The Teeth (rock belt)', kind: 'belt', x: 6700, y: 1200, r: 650, hull: 5, fuel: 0, fast: 260 },
+  { id: 'static', name: 'Static Veil (ion storm)', kind: 'storm', x: 7400, y: 2600, r: 760, hull: 0, fuel: 2.5 },
+  { id: 'shear', name: 'Brann shear', kind: 'shear', x: 9900, y: 900, r: 520, hull: 0, fuel: 0, push: 70 },
+];

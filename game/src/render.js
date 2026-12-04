@@ -1,0 +1,320 @@
+// ROLE: the space view. Draws one frame of the Halyard Reach through the follow camera: deep-space
+// backdrop with parallax stars and nebulae, the hazard zones, the ship's wake, every place (charted
+// ones lit and named, uncharted ones a dim unknown signal), the scan ring, the dashed free-coast
+// course with its impact warning, the Far Beacon on its tow line and the ship. Also the full sector
+// chart (M). The HUD panels on top are hud.js's job.
+import { BODIES } from './worlds.js';
+import { HAZARDS } from './hazards.js';
+import { SCAN, VIEW } from './config.js';
+import { makeRandom } from './random.js';
+import { paintBody, paintShip } from './painters.js';
+import { speedOf } from './world.js';
+
+const STARS = (() => {
+  const rand = makeRandom(7);
+  const stars = [];
+  for (let index = 0; index < 520; index += 1) {
+    stars.push({ x: rand() * 4000, y: rand() * 2400, depth: 0.04 + rand() * rand() * 0.3, size: rand() < 0.08 ? 2 : 1, tint: rand() });
+  }
+  return stars;
+})();
+
+const NEBULAE = [
+  { x: 2600, y: -2600, r: 2600, color: '120,60,170' },
+  { x: 8200, y: 2600, r: 3000, color: '40,110,150' },
+  { x: 11000, y: -3000, r: 2200, color: '150,50,90' },
+  { x: -800, y: 3200, r: 2000, color: '40,80,140' },
+];
+
+/** World point to screen point through camera `cam` ({ x, y, zoom }). */
+export function toScreen(cam, x, y) {
+  return { x: (x - cam.x) * cam.zoom + VIEW.width / 2, y: (y - cam.y) * cam.zoom + VIEW.height / 2 };
+}
+
+function backdrop(ctx, cam) {
+  const g = ctx.createLinearGradient(0, 0, 0, VIEW.height);
+  g.addColorStop(0, '#05070f');
+  g.addColorStop(1, '#0a0d1c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  for (let index = 0; index < NEBULAE.length; index += 1) {
+    const n = NEBULAE[index];
+    const p = toScreen(cam, n.x, n.y);
+    const r = n.r * cam.zoom * 1.4;
+    const neb = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    neb.addColorStop(0, `rgba(${n.color},0.32)`);
+    neb.addColorStop(0.5, `rgba(${n.color},0.12)`);
+    neb.addColorStop(1, `rgba(${n.color},0)`);
+    ctx.fillStyle = neb;
+    ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+  }
+  for (let index = 0; index < STARS.length; index += 1) {
+    const star = STARS[index];
+    const x = (((star.x - cam.x * star.depth) % 4000) + 4000) % 4000 / 4000 * VIEW.width * 1.0;
+    const y = (((star.y - cam.y * star.depth) % 2400) + 2400) % 2400 / 2400 * VIEW.height;
+    ctx.fillStyle = star.tint < 0.15 ? '#ffd9a8' : star.tint < 0.3 ? '#a8c8ff' : '#e6ecff';
+    ctx.globalAlpha = 0.35 + star.depth * 2;
+    ctx.fillRect(x, y, star.size, star.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function hazards(ctx, cam, time) {
+  for (let index = 0; index < HAZARDS.length; index += 1) {
+    const zone = HAZARDS[index];
+    const p = toScreen(cam, zone.x, zone.y);
+    const r = zone.r * cam.zoom;
+    if (p.x + r < 0 || p.x - r > VIEW.width || p.y + r < 0 || p.y - r > VIEW.height) continue;
+    ctx.save();
+    if (zone.kind === 'flare') {
+      ctx.strokeStyle = 'rgba(255,120,50,0.35)';
+      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (zone.kind === 'belt') {
+      const rand = makeRandom(31);
+      ctx.fillStyle = '#6d655c';
+      for (let k = 0; k < 120; k += 1) {
+        const a = rand() * Math.PI * 2;
+        const d = Math.sqrt(rand()) * r;
+        const s = 1.5 + rand() * 5 * cam.zoom * 3;
+        ctx.beginPath();
+        ctx.arc(p.x + Math.cos(a + time * 0.02) * d, p.y + Math.sin(a + time * 0.02) * d, s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (zone.kind === 'storm') {
+      ctx.strokeStyle = 'rgba(170,120,255,0.3)';
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 7; k += 1) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * (0.3 + k * 0.1), time * 0.3 + k, time * 0.3 + k + 1.6);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(120,230,255,0.28)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 5; k += 1) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * (0.4 + k * 0.14), -time * 0.4 + k * 1.3, -time * 0.4 + k * 1.3 + 1.1);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,190,150,0.75)';
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(zone.name.toUpperCase(), p.x, p.y - r - 8);
+  }
+}
+
+function wake(ctx, cam, trail) {
+  if (trail.length < 2) return;
+  ctx.lineWidth = 2;
+  for (let index = 1; index < trail.length; index += 1) {
+    const a = toScreen(cam, trail[index - 1].x, trail[index - 1].y);
+    const b = toScreen(cam, trail[index].x, trail[index].y);
+    ctx.strokeStyle = `rgba(255,190,110,${0.08 + 0.5 * (index / trail.length)})`;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+}
+
+function label(ctx, x, y, title, sub, color) {
+  ctx.textAlign = 'center';
+  ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(3,5,12,0.85)';
+  ctx.strokeText(title, x, y);
+  ctx.fillStyle = '#f1f4fa';
+  ctx.fillText(title, x, y);
+  if (sub !== '') {
+    ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+    ctx.strokeText(sub, x, y + 16);
+    ctx.fillStyle = color;
+    ctx.fillText(sub, x, y + 16);
+  }
+}
+
+function places(ctx, cam, state, time) {
+  for (let index = 0; index < BODIES.length; index += 1) {
+    const body = BODIES[index];
+    if (body.kind === 'beacon' && state.tow) continue;
+    const p = toScreen(cam, body.x, body.y);
+    const r = Math.max(4, body.r * cam.zoom);
+    if (p.x + r * 3 < 0 || p.x - r * 3 > VIEW.width || p.y + r * 3 < 0 || p.y - r * 3 > VIEW.height) continue;
+    const known = state.known.has(body.id);
+    ctx.save();
+    if (!known) ctx.globalAlpha = 0.3;
+    paintBody(ctx, body, p.x, p.y, r, time);
+    ctx.restore();
+    if (!known) {
+      label(ctx, p.x, p.y + r + 20, 'UNCHARTED SIGNAL', 'scan a charted world to reveal', '#8a93a8');
+      continue;
+    }
+    let sub = '';
+    let color = '#9fe8c8';
+    if (body.scan === null) sub = state.tow ? 'HOME: DOCK HERE' : 'HOME STATION';
+    else if (state.scanned.has(body.id)) {
+      sub = 'SCANNED';
+      color = '#8a93a8';
+    } else {
+      const bits = [`+${body.scan.data} DATA`];
+      if (body.scan.fuel > 0) bits.push(`+${body.scan.fuel} FUEL`);
+      if (body.scan.hull < 0) bits.push(`${body.scan.hull} HULL`);
+      sub = bits.join(' · ');
+      color = body.scan.hull < 0 ? '#ff9c7a' : body.scan.fuel > 0 ? '#ffd27a' : '#9fe8c8';
+    }
+    label(ctx, p.x, p.y + r + 22, body.name.toUpperCase(), sub, color);
+  }
+}
+
+function scanRing(ctx, cam, state, near) {
+  if (near === null) return;
+  const p = toScreen(cam, near.x, near.y);
+  const r = (near.r + SCAN.range) * cam.zoom;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(127,240,216,0.55)';
+  ctx.setLineDash([4, 6]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (state.scan.id === near.id && state.scan.progress > 0) {
+    const s = toScreen(cam, state.ship.x, state.ship.y);
+    ctx.strokeStyle = '#7ff0d8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, near.r * cam.zoom + 10, -Math.PI / 2, -Math.PI / 2 + state.scan.progress * Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function courseLine(ctx, cam, plan) {
+  if (plan === null || plan.points.length < 2) return;
+  ctx.save();
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([9, 7]);
+  const n = plan.points.length;
+  const split = plan.crash !== null ? Math.floor(n * 0.7) : n;
+  const runs = [[0, split, 'rgba(127,240,216,0.85)'], [split - 1, n, 'rgba(255,90,70,0.95)']];
+  for (let r = 0; r < runs.length; r += 1) {
+    const [from, to, color] = runs[r];
+    if (to - from < 2) continue;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (let index = from; index < to; index += 1) {
+      const p = toScreen(cam, plan.points[index].x, plan.points[index].y);
+      if (index === from) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  if (plan.crash !== null) {
+    const c = toScreen(cam, plan.crash.x, plan.crash.y);
+    ctx.save();
+    ctx.strokeStyle = '#ff5a46';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(c.x - 9, c.y - 9);
+    ctx.lineTo(c.x + 9, c.y + 9);
+    ctx.moveTo(c.x + 9, c.y - 9);
+    ctx.lineTo(c.x - 9, c.y + 9);
+    ctx.stroke();
+    ctx.restore();
+    label(ctx, c.x, c.y - 18, `IMPACT ${plan.crash.body.name.toUpperCase()} IN ${Math.ceil(plan.crash.t)}s`, '', '#ff5a46');
+  }
+}
+
+function towLine(ctx, cam, state, time) {
+  if (!state.tow) return;
+  const ship = state.ship;
+  const v = Math.max(1, speedOf(ship));
+  const bx = ship.x - (ship.vx / v) * 120;
+  const by = ship.y - (ship.vy / v) * 120;
+  const s = toScreen(cam, ship.x, ship.y);
+  const b = toScreen(cam, bx, by);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(127,240,216,0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(s.x, s.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.restore();
+  paintBody(ctx, BODIES.find((body) => body.kind === 'beacon'), b.x, b.y, 12, time);
+}
+
+/** Draw the flying view: everything but the HUD. `plan` is the free-coast forecast or null. */
+export function drawSpace(ctx, state, cam, plan, near, time) {
+  backdrop(ctx, cam);
+  hazards(ctx, cam, time);
+  wake(ctx, cam, state.trail);
+  places(ctx, cam, state, time);
+  scanRing(ctx, cam, state, near);
+  courseLine(ctx, cam, plan);
+  towLine(ctx, cam, state, time);
+  const s = toScreen(cam, state.ship.x, state.ship.y);
+  paintShip(ctx, s.x, s.y, state.ship.angle, 34, state.ship.burning, time);
+}
+
+/** The camera for the flying view: on the ship, led a little ahead along its drift. */
+export function followCamera(state, zoom) {
+  const ship = state.ship;
+  return { x: ship.x + ship.vx * 0.9, y: ship.y + ship.vy * 0.9, zoom };
+}
+
+/** The camera that fits the whole sector on screen, for the chart. */
+export function chartCamera() {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let index = 0; index < BODIES.length; index += 1) {
+    const body = BODIES[index];
+    minX = Math.min(minX, body.x - body.r);
+    maxX = Math.max(maxX, body.x + body.r);
+    minY = Math.min(minY, body.y - body.r);
+    maxY = Math.max(maxY, body.y + body.r);
+  }
+  const zoom = Math.min((VIEW.width - 360) / (maxX - minX), (VIEW.height - 200) / (maxY - minY));
+  return { x: (minX + maxX) / 2 + 150 / zoom, y: (minY + maxY) / 2 + 10 / zoom, zoom };
+}
+
+/** The sector chart: the whole Reach at once, with the route flown so far and the course ahead. */
+export function drawChart(ctx, state, plan, time) {
+  const cam = chartCamera();
+  backdrop(ctx, cam);
+  hazards(ctx, cam, time);
+  wake(ctx, cam, state.trail);
+  courseLine(ctx, cam, plan);
+  for (let index = 0; index < BODIES.length; index += 1) {
+    const body = BODIES[index];
+    if (body.kind === 'beacon' && state.tow) continue;
+    const p = toScreen(cam, body.x, body.y);
+    const known = state.known.has(body.id);
+    const r = Math.max(6, body.r * cam.zoom * 1.6);
+    ctx.save();
+    if (!known) ctx.globalAlpha = 0.28;
+    paintBody(ctx, body, p.x, p.y, r, time);
+    ctx.restore();
+    const name = known ? body.name.toUpperCase() : '?';
+    const sub = !known ? '' : body.scan === null ? 'HOME' : state.scanned.has(body.id) ? 'SCANNED' : `+${body.scan.data}`;
+    label(ctx, p.x, p.y + r + 16, name, sub, state.scanned.has(body.id) ? '#8a93a8' : '#9fe8c8');
+  }
+  towLine(ctx, cam, state, time);
+  const s = toScreen(cam, state.ship.x, state.ship.y);
+  paintShip(ctx, s.x, s.y, state.ship.angle, 26, state.ship.burning, time);
+}
