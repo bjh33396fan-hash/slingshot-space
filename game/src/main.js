@@ -34,8 +34,11 @@ function fit() {
   ctx.clip();
 }
 
-/** Draw one whole frame of `state` on `screen` (title, fly, chart, pause or end). */
-function frame(state, screen, zoom, time) {
+/**
+ * Draw one whole frame of `state` on `screen`; `focus`, a body, holds it near the centre with the
+ * ship in view, and `shift` moves that view right by so many screen pixels (to clear a side card).
+ */
+function frame(state, screen, zoom, time, focus = null, shift = 0) {
   ctx.save();
   fit();
   const plan = course(state, FORECAST.seconds, FORECAST.every, STEP);
@@ -44,11 +47,12 @@ function frame(state, screen, zoom, time) {
     drawChartHud(ctx, state);
   } else {
     const near = state.phase === 'fly' ? scannable(state) : null;
-    drawSpace(ctx, state, followCamera(state, zoom), state.phase === 'fly' ? plan : null, near, time);
+    const cam = focus === null ? followCamera(state, zoom) : { x: focus.x + (state.ship.x - focus.x) * 0.15 + shift / zoom, y: focus.y + (state.ship.y - focus.y) * 0.15, zoom };
+    drawSpace(ctx, state, cam, state.phase === 'fly' ? plan : null, near, time);
     if (screen === 'title') drawTitle(ctx);
     else {
-      drawHud(ctx, state, target(state, plan), near);
       if (screen === 'end') drawEnd(ctx, state);
+      else drawHud(ctx, state, target(state, plan), near);
       if (screen === 'pause') {
         ctx.fillStyle = 'rgba(3,5,12,0.5)';
         ctx.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -67,7 +71,7 @@ const shot = params.get('shot');
 
 if (shot !== null) {
   const staged = stageShot(shot);
-  frame(staged.state, staged.screen, staged.zoom, staged.state.time);
+  frame(staged.state, staged.screen, staged.zoom, staged.state.time, staged.focus, staged.shift);
   document.title = 'shot ready';
 } else {
   attachInput(canvas);

@@ -9,17 +9,19 @@ Station with one tank and an 8-minute return window. Gravity bends your course f
 burn costs fuel you cannot buy back. The dashed line in front of the ship is where you will coast
 if you burn nothing more, and the next-world card says whether that free coast reaches it.
 
-- **Explore:** 14 places in the Halyard Reach: Halyard Station, 11 worlds (rock, ice, ocean,
-  lava, two gas giants and a carved ruin), the star Cinder and the Far Beacon. Only 2 are on the
-  chart at launch; each scan reveals the next ones.
-- **Decide:** scans can refuel you (Mire +30, Ondine +35, Grave +25), scorch you (Cinder -10,
-  Kessa -15) or point the way (Vow, Lumen and the Kestrel wreck on Grave lead to the Beacon).
-  The far worlds pay the most data: Nadir, at the edge, pays 120.
+- **Explore:** 20 places in the Halyard Reach: Halyard Station, 17 worlds (4 rock, 4 ice, 2 ocean,
+  2 lava, 3 gas giants and 2 carved ruins), the star Cinder and the Far Beacon. Only 2 are on the
+  chart at launch; each scan reveals the next ones and points at them with their distance.
+- **Decide:** scans can refuel you (Ondine +35, Mire +30, Grave +25, Sorrel +20, Quill +15, Tern
+  +15, Pell +10), scorch you (Kessa -15, Cinder -10, Ashfall -10) or point the way (Vow, Lumen and
+  the Kestrel wreck on Grave lead to the Beacon). The far worlds pay the most data: Nadir, at the
+  edge, pays 120; the ruin Echo pays 90.
 - **Swing:** pass close to a planet and gravity turns you for free; the log tells you how many
   degrees it turned you and how much fuel that turn would have cost on the engine.
-- **Danger:** 4 hazard zones: the Cinder flare shell, the Teeth rock belt, the Static Veil ion
-  storm (drains fuel) and the Brann shear (shoves you sideways). Crash into a world, lose the hull
-  or let the window shut and the run is lost.
+- **Danger:** 6 hazard zones: the Cinder flare shell, two rock belts (the Teeth, Harrow gravel),
+  two ion storms that drain fuel (the Static Veil, the Murk) and the Brann shear (shoves you
+  sideways). The next-world card warns when your free coast runs into one and what it costs. Crash
+  into a world, lose the hull or let the window shut and the run is lost.
 - **Win:** grapple the Far Beacon and dock it at Halyard under 90 m/s. Score = data + 500 for the
   Beacon + 3 per unit of fuel left + 1 per second left on the window.
 
@@ -36,8 +38,8 @@ It is plain HTML, canvas and ES modules: no library, no network request, no buil
 
 | file | job |
 | --- | --- |
-| `game/src/worlds.js` | the map as data: the 14 places, their pull, look and what each scan gives and reveals |
-| `game/src/hazards.js` | the 4 hazard zones as data |
+| `game/src/worlds.js` | the map as data: the 20 places, their pull, look and what each scan gives and reveals |
+| `game/src/hazards.js` | the 6 hazard zones as data |
 | `game/src/config.js` | every tuning number: thrust, fuel burn, gravity, scan range, window, scoring |
 | `game/src/physics.js` | gravity, thrust and drift, the crash test, the free-coast forecast |
 | `game/src/world.js` | the rules of a run: scans, reveals, swings, hazards, towing, win and loss |

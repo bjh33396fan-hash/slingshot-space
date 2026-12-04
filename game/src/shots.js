@@ -3,7 +3,7 @@
 // (Corve, Thessaly, Ondine, Pell, Brann, Lumen, the Far Beacon, Grave, home), and stops at a
 // moment from the table below, so every frame is real play and the same every time.
 import { STEP } from './config.js';
-import { EVENT_END, bodyById, freshState, step } from './world.js';
+import { EVENT_END, EVENT_SWING, bodyById, freshState, step } from './world.js';
 import { pilot, resetPilot } from './pilot.js';
 
 export const ROUTE = ['corve', 'thessaly', 'ondine', 'pell', 'brann', 'lumen', 'beacon', 'grave', 'halyard'];
@@ -14,9 +14,9 @@ export const ROUTE = ['corve', 'thessaly', 'ondine', 'pell', 'brann', 'lumen', '
  */
 const SCENES = {
   chart: { scanned: 'lumen', after: 3, screen: 'chart', zoom: 0.34 },
-  swing: { near: 'brann', within: 1.75, screen: 'fly', zoom: 0.5 },
-  scan: { scanning: 'thessaly', progress: 0.65, screen: 'fly', zoom: 0.42 },
-  home: { event: EVENT_END, count: 1, after: 0, screen: 'end', zoom: 0.34 },
+  swing: { swung: 'Brann', after: 0, focus: 'brann', screen: 'fly', zoom: 0.36 },
+  scan: { scanned: 'thessaly', after: 1.2, screen: 'fly', zoom: 0.3 },
+  home: { event: EVENT_END, count: 1, after: 0, focus: 'halyard', shift: 300, screen: 'end', zoom: 1.25 },
 };
 
 const LIMIT_SECONDS = 480;
@@ -37,6 +37,8 @@ export function stageShot(name) {
       if (seen === scene.count) stopAt = state.time + scene.after;
     }
     if (scene.scanned !== undefined && stopAt === Infinity && state.scanned.has(scene.scanned)) stopAt = state.time + scene.after;
+    // A finished gravity swing round the named world: its banner is up for the frame.
+    if (scene.swung !== undefined && stopAt === Infinity && (events & EVENT_SWING) !== 0 && state.log[0].text.startsWith(`Swung round ${scene.swung}`)) stopAt = state.time + scene.after;
     if (scene.near !== undefined) {
       const body = bodyById(scene.near);
       if (Math.hypot(body.x - state.ship.x, body.y - state.ship.y) < body.r * scene.within) break;
@@ -44,5 +46,5 @@ export function stageShot(name) {
     if (scene.scanning !== undefined && state.scan.id === scene.scanning && state.scan.progress >= scene.progress) break;
     if (state.phase !== 'fly') break;
   }
-  return { state, screen: scene.screen, zoom: scene.zoom };
+  return { state, screen: scene.screen, zoom: scene.zoom, focus: scene.focus === undefined ? null : bodyById(scene.focus), shift: scene.shift ?? 0 };
 }

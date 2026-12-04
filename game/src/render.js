@@ -1,14 +1,14 @@
 // ROLE: the space view. Draws one frame of the Halyard Reach through the follow camera: deep-space
 // backdrop with parallax stars and nebulae, the hazard zones, the ship's wake, every place (charted
 // ones lit and named, uncharted ones a dim unknown signal), the scan ring, the dashed free-coast
-// course with its impact warning, the Far Beacon on its tow line and the ship. Also the full sector
-// chart (M). The HUD panels on top are hud.js's job.
+// course with its impact warning, pointers to the places a scan just revealed, the Far Beacon on
+// its tow line and the ship. Also the full sector chart (M). The HUD panels on top are hud.js's job.
 import { BODIES } from './worlds.js';
 import { HAZARDS } from './hazards.js';
 import { SCAN, VIEW } from './config.js';
 import { makeRandom } from './random.js';
 import { paintBody, paintShip } from './painters.js';
-import { speedOf } from './world.js';
+import { bodyById, speedOf } from './world.js';
 
 const STARS = (() => {
   const rand = makeRandom(7);
@@ -266,8 +266,60 @@ export function drawSpace(ctx, state, cam, plan, near, time) {
   scanRing(ctx, cam, state, near);
   courseLine(ctx, cam, plan);
   towLine(ctx, cam, state, time);
+  revealPointers(ctx, cam, state);
   const s = toScreen(cam, state.ship.x, state.ship.y);
   paintShip(ctx, s.x, s.y, state.ship.angle, 34, state.ship.burning, time);
+}
+
+/** How long a scan's reveal pointers stay up, in seconds. */
+const REVEAL_SECONDS = 3.5;
+
+/**
+ * After a scan reveals new places: a dashed pointer from the scanned world toward each one, ending
+ * at the body if it is on screen or at the screen edge with its name and distance if not.
+ */
+function revealPointers(ctx, cam, state) {
+  const reveal = state.reveal;
+  if (reveal === null || state.time - reveal.t > REVEAL_SECONDS) return;
+  const fade = 1 - (state.time - reveal.t) / REVEAL_SECONDS;
+  const from = bodyById(reveal.from);
+  const a = toScreen(cam, from.x, from.y);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, fade * 2);
+  for (let index = 0; index < reveal.ids.length; index += 1) {
+    const body = bodyById(reveal.ids[index]);
+    const b = toScreen(cam, body.x, body.y);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    // Stop the pointer inside a 60 px margin so its label stays readable.
+    let k = 1;
+    const margin = 60;
+    if (b.x < margin) k = Math.min(k, (margin - a.x) / dx);
+    if (b.x > VIEW.width - margin) k = Math.min(k, (VIEW.width - margin - a.x) / dx);
+    if (b.y < 210) k = Math.min(k, (210 - a.y) / dy);
+    if (b.y > VIEW.height - margin - 60) k = Math.min(k, (VIEW.height - margin - 60 - a.y) / dy);
+    k = Math.max(0.05, k);
+    const ex = a.x + dx * k;
+    const ey = a.y + dy * k;
+    ctx.strokeStyle = '#9fe8c8';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const angle = Math.atan2(dy, dx);
+    ctx.fillStyle = '#9fe8c8';
+    ctx.beginPath();
+    ctx.moveTo(ex + Math.cos(angle) * 12, ey + Math.sin(angle) * 12);
+    ctx.lineTo(ex + Math.cos(angle + 2.5) * 10, ey + Math.sin(angle + 2.5) * 10);
+    ctx.lineTo(ex + Math.cos(angle - 2.5) * 10, ey + Math.sin(angle - 2.5) * 10);
+    ctx.fill();
+    const km = Math.round(Math.hypot(body.x - from.x, body.y - from.y));
+    label(ctx, ex, ey + 30, `NEW: ${body.name.toUpperCase()}`, `${km.toLocaleString('en-US')} m · +${body.scan === null ? 0 : body.scan.data} data`, '#9fe8c8');
+  }
+  ctx.restore();
 }
 
 /** The camera for the flying view: on the ship, led a little ahead along its drift. */

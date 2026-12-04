@@ -40,6 +40,8 @@ export function freshState() {
     data: 0,
     swings: 0,
     fuelSaved: 0,
+    /** The last scan's reveals, { from, ids, t }, drawn as pointers for a few seconds; or null. */
+    reveal: null,
     swing: null,
     tow: false,
     trail: [],
@@ -111,7 +113,20 @@ export function target(state, course) {
     onCourse: pass !== undefined && pass.d < SCAN.range,
     eta: pass !== undefined && pass.d < SCAN.range ? pass.t : null,
     value: best.scan === null ? 0 : best.scan.data,
+    danger: course === undefined ? null : hazardAhead(course),
   };
+}
+
+/** The first hazard zone the free-coast course runs into, or null when the coast is clear. */
+function hazardAhead(course) {
+  for (let p = 0; p < course.points.length; p += 1) {
+    const point = course.points[p];
+    for (let index = 0; index < HAZARDS.length; index += 1) {
+      const zone = HAZARDS[index];
+      if (Math.hypot(point.x - zone.x, point.y - zone.y) < zone.r) return zone;
+    }
+  }
+  return null;
 }
 
 /** Finish scanning `body`: bank its data, apply its fuel and hull, reveal what it reveals. */
@@ -123,13 +138,16 @@ export function completeScan(state, body) {
   state.ship.fuel = Math.min(SHIP.fuelMax, Math.max(0, state.ship.fuel + scan.fuel));
   state.ship.hull = Math.min(SHIP.hullMax, state.ship.hull + scan.hull);
   let revealed = 0;
+  const fresh = [];
   for (let index = 0; index < scan.reveals.length; index += 1) {
     const id = scan.reveals[index];
     if (!state.known.has(id)) {
       state.known.add(id);
       revealed += 1;
+      fresh.push(id);
     }
   }
+  if (fresh.length > 0) state.reveal = { from: body.id, ids: fresh, t: state.time };
   if (scan.tow === true) state.tow = true;
   addLog(state, scan.log, scan.hull < 0 ? 'hurt' : scan.fuel > 0 ? 'fuel' : 'data');
   const bits = [`+${scan.data} DATA`];

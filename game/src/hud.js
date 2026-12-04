@@ -80,7 +80,7 @@ function gauges(ctx, state) {
   panel(ctx, VIEW.width - 346, 14, 330, 70);
   text(ctx, 'DATA', VIEW.width - 330, 40, 12, DIM, 700);
   text(ctx, `${state.data}`, VIEW.width - 330, 72, 28, TEAL, 800);
-  text(ctx, 'CHARTED', VIEW.width - 222, 40, 12, DIM, 700);
+  text(ctx, 'SCANNED', VIEW.width - 222, 40, 12, DIM, 700);
   text(ctx, `${state.scanned.size}/${BODIES.length - 1}`, VIEW.width - 222, 72, 28, INK, 800);
   text(ctx, 'SWINGS · SAVED', VIEW.width - 120, 40, 12, DIM, 700);
   text(ctx, `${state.swings} · ${state.fuelSaved}`, VIEW.width - 120, 72, 24, AMBER, 800);
@@ -119,12 +119,19 @@ function targetCard(ctx, info) {
   if (body.scan !== null) {
     const bits = [`+${body.scan.data} data`];
     if (body.scan.fuel > 0) bits.push(`+${body.scan.fuel} fuel`);
-    if (body.scan.hull !== 0) bits.push(`${body.scan.hull} hull`);
+    if (body.scan.hull !== 0) bits.push(`${body.scan.hull > 0 ? '+' : ''}${body.scan.hull} hull`);
     if (body.scan.reveals.length > 0) bits.push(`reveals ${body.scan.reveals.length}`);
     text(ctx, bits.join('  ·  '), x + 14, y + 76, 14, body.scan.hull < 0 ? '#ff9c7a' : TEAL, 600);
   } else text(ctx, 'Dock under 90 m/s with the Beacon in tow', x + 14, y + 76, 14, TEAL, 600);
   if (info.onCourse) text(ctx, `ON COURSE: coasts into range in ${Math.ceil(info.eta)}s for 0 fuel`, x + 14, y + 102, 14, '#9fe8a0', 700);
   else text(ctx, 'COAST MISSES IT: burn to bend the dashed line', x + 14, y + 102, 14, AMBER, 700);
+  if (info.danger !== null) {
+    // The free coast runs through a hazard: say which, and what it costs per second inside.
+    const zone = info.danger;
+    const cost = zone.hull > 0 ? `-${zone.hull} hull/s` : zone.fuel > 0 ? `-${zone.fuel} fuel/s` : 'shoves you sideways';
+    panel(ctx, x, y - 44, 400, 36);
+    text(ctx, `COAST CROSSES ${zone.name.toUpperCase()}: ${cost}`, x + 14, y - 21, 13, RED, 800);
+  }
 }
 
 function miniChart(ctx, state) {
@@ -236,13 +243,18 @@ export function drawChartHud(ctx, state) {
 
 /** The end-of-run card: won or lost, why, and the score worked out line by line. */
 export function drawEnd(ctx, state) {
-  ctx.fillStyle = 'rgba(3,5,12,0.6)';
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  // The scene stays visible on the left (station, beacon on its tow line); the card sits right.
+  const x = VIEW.width - 560;
+  const shade = ctx.createLinearGradient(x - 200, 0, x + 80, 0);
+  shade.addColorStop(0, 'rgba(3,5,12,0)');
+  shade.addColorStop(1, 'rgba(3,5,12,0.72)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(x - 200, 0, VIEW.width - x + 200, VIEW.height);
   const won = state.phase === 'won';
-  const x = VIEW.width / 2 - 280;
-  panel(ctx, x, 150, 560, 400);
-  text(ctx, won ? 'BEACON HOME' : 'LOST IN THE REACH', VIEW.width / 2, 210, 40, won ? TEAL : RED, 900, 'center');
-  text(ctx, state.endReason, VIEW.width / 2, 244, 17, INK, 600, 'center');
+  const mid = x + 260;
+  panel(ctx, x, 120, 520, 440);
+  text(ctx, won ? 'BEACON HOME' : 'LOST IN THE REACH', mid, 180, 40, won ? TEAL : RED, 900, 'center');
+  text(ctx, state.endReason, mid, 214, 17, INK, 600, 'center');
   const rows = [
     ['Data from scans and swings', state.data],
     ['Beacon docked', won ? 500 : 0],
@@ -250,11 +262,11 @@ export function drawEnd(ctx, state) {
     ['Seconds left on window', won ? Math.round(windowLeft(state)) : 0],
   ];
   for (let index = 0; index < rows.length; index += 1) {
-    text(ctx, rows[index][0], x + 40, 300 + index * 34, 18, DIM, 600);
-    text(ctx, `${rows[index][1]}`, x + 520, 300 + index * 34, 20, INK, 800, 'right');
+    text(ctx, rows[index][0], x + 36, 270 + index * 34, 18, DIM, 600);
+    text(ctx, `${rows[index][1]}`, x + 484, 270 + index * 34, 20, INK, 800, 'right');
   }
-  text(ctx, 'SCORE', x + 40, 456, 22, AMBER, 800);
-  text(ctx, `${state.score}`, x + 520, 458, 34, AMBER, 900, 'right');
-  text(ctx, `${state.scanned.size} worlds scanned · ${state.swings} slingshots · ${state.fuelSaved} fuel saved`, VIEW.width / 2, 500, 15, DIM, 600, 'center');
-  text(ctx, 'PRESS ENTER TO FLY AGAIN', VIEW.width / 2, 530, 16, TEAL, 800, 'center');
+  text(ctx, 'SCORE', x + 36, 426, 22, AMBER, 800);
+  text(ctx, `${state.score}`, x + 484, 428, 34, AMBER, 900, 'right');
+  text(ctx, `${state.scanned.size} worlds scanned · ${state.swings} slingshots · ${state.fuelSaved} fuel saved`, mid, 476, 15, DIM, 600, 'center');
+  text(ctx, 'PRESS ENTER TO FLY AGAIN', mid, 526, 16, TEAL, 800, 'center');
 }
