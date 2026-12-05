@@ -1,20 +1,24 @@
-// ROLE: the interface over the space view: fuel (with seconds of burn left), hull, the return
-// window clock, data banked and fuel saved by swings, the discovery log, the next-place card that
-// says whether the free coast reaches it, the mini chart, the scan and event banners, and the
-// title, chart and end-of-run screens.
+// ROLE: the interface over both views. In space: fuel (with seconds of burn left), hull, the
+// return window clock, data banked and fuel saved by swings, the discovery log, the next-place
+// card that says whether the free coast reaches it, the mini chart, the drop-rover prompt and the
+// banners. On the ground: battery, hull, the sample hold, the station's contract board and the dig
+// meter. Also the sector chart's legend. The title and end cards are screens.js's job.
 import { BODIES, HOME_ID } from './worlds.js';
-import { SHIP, VIEW } from './config.js';
-import { speedOf, windowLeft } from './world.js';
+import { CONTRACTS } from './contracts.js';
+import { ROVER, SHIP, VIEW } from './config.js';
+import { bodyById, speedOf, windowLeft } from './world.js';
+import { contractDone, contractPay, landable, sitesLeft, surfaceOf } from './surface.js';
 
-const FONT = '"Segoe UI", system-ui, sans-serif';
-const INK = '#f1f4fa';
-const DIM = '#8a93a8';
-const TEAL = '#7ff0d8';
-const AMBER = '#ffb347';
-const RED = '#ff6a55';
+export const FONT = '"Segoe UI", system-ui, sans-serif';
+export const INK = '#f1f4fa';
+export const DIM = '#8a93a8';
+export const TEAL = '#7ff0d8';
+export const AMBER = '#ffb347';
+export const RED = '#ff6a55';
 const KIND_COLOR = { info: DIM, data: TEAL, fuel: '#ffd27a', hurt: RED, swing: AMBER };
 
-function panel(ctx, x, y, w, h) {
+/** A rounded dark card with a faint teal edge; every panel in the interface uses it. */
+export function panel(ctx, x, y, w, h) {
   ctx.fillStyle = 'rgba(6,9,20,0.78)';
   ctx.strokeStyle = 'rgba(127,240,216,0.28)';
   ctx.lineWidth = 1;
@@ -24,7 +28,8 @@ function panel(ctx, x, y, w, h) {
   ctx.stroke();
 }
 
-function text(ctx, value, x, y, size, color, weight = 600, align = 'left') {
+/** One line of interface text in the house font. */
+export function text(ctx, value, x, y, size, color, weight = 600, align = 'left') {
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -71,6 +76,11 @@ function gauges(ctx, state) {
   bar(ctx, 84, 78, 150, 8, ship.hull / SHIP.hullMax, ship.hull < 35 ? RED : '#7fc8ff');
   text(ctx, `${Math.round(ship.hull)}`, 244, 89, 16, INK, 700);
   text(ctx, `${Math.round(speedOf(ship))} m/s`, 330, 89, 14, INK, 600, 'right');
+  // The hold and the contract board in one line under the gauges: samples carried, jobs filled.
+  panel(ctx, 16, 116, 420, 34);
+  cargoRow(ctx, state, 30, 138);
+  const filled = CONTRACTS.filter((c) => contractDone(state, c)).length;
+  text(ctx, `JOBS ${filled}/${CONTRACTS.length}`, 422, 138, 13, filled > 0 ? '#9fe8a0' : DIM, 800, 'right');
 
   const left = windowLeft(state);
   panel(ctx, VIEW.width / 2 - 120, 14, 240, 70);
@@ -86,9 +96,9 @@ function gauges(ctx, state) {
   text(ctx, `${state.swings} · ${state.fuelSaved}`, VIEW.width - 120, 72, 24, AMBER, 800);
 }
 
-function logPanel(ctx, state) {
+function logPanel(ctx, state, top = 96) {
   const x = VIEW.width - 346;
-  const y = 96;
+  const y = top;
   const w = 330;
   panel(ctx, x, y, w, 236);
   text(ctx, 'DISCOVERY LOG', x + 14, y + 24, 13, TEAL, 800);
@@ -152,22 +162,25 @@ function miniChart(ctx, state) {
     ctx.arc(ox + body.x * zoom, oy + body.y * zoom, known ? Math.max(2.5, body.r * zoom * 1.8) : 2, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(255,190,110,0.7)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,190,110,0.85)';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (let index = 0; index < state.trail.length; index += 4) {
-    const p = state.trail[index];
+  // The whole run so far, not just the recent wake, so the loop you flew shows at a glance.
+  for (let index = 0; index < state.route.length; index += 1) {
+    const p = state.route[index];
     if (index === 0) ctx.moveTo(ox + p.x * zoom, oy + p.y * zoom);
     else ctx.lineTo(ox + p.x * zoom, oy + p.y * zoom);
   }
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(ox + state.ship.x * zoom, oy + state.ship.y * zoom, 3, 0, Math.PI * 2);
+  ctx.arc(ox + state.ship.x * zoom, oy + state.ship.y * zoom, 4, 0, Math.PI * 2);
   ctx.fill();
+  text(ctx, 'YOU', ox + state.ship.x * zoom + 7, oy + state.ship.y * zoom + 4, 10, INK, 800);
 }
 
-function banner(ctx, state) {
+function banner(ctx, state, top = 100) {
   const b = state.banner;
   if (b.age > 3.2 || b.text === '') return;
   const alpha = b.age < 2.4 ? 1 : 1 - (b.age - 2.4) / 0.8;
@@ -175,9 +188,9 @@ function banner(ctx, state) {
   ctx.globalAlpha = alpha;
   ctx.font = `800 30px ${FONT}`;
   const w = Math.max(ctx.measureText(b.text).width, 300) + 60;
-  panel(ctx, VIEW.width / 2 - w / 2, 100, w, 74);
-  text(ctx, b.text, VIEW.width / 2, 136, 30, b.text.startsWith('SLINGSHOT') ? AMBER : TEAL, 800, 'center');
-  text(ctx, b.sub, VIEW.width / 2, 162, 15, INK, 700, 'center');
+  panel(ctx, VIEW.width / 2 - w / 2, top, w, 74);
+  text(ctx, b.text, VIEW.width / 2, top + 36, 30, b.text.startsWith('SLINGSHOT') || b.text.startsWith('DUG') ? AMBER : TEAL, 800, 'center');
+  text(ctx, b.sub, VIEW.width / 2, top + 62, 15, INK, 700, 'center');
   ctx.restore();
 }
 
@@ -191,6 +204,69 @@ function scanMeter(ctx, state, near) {
   bar(ctx, x + 16, y + 30, 268, 6, active ? state.scan.progress : 0, TEAL);
 }
 
+/** The contract board's header height and row pitch; it grows with the contract table. */
+const BOARD_TOP = 30;
+const BOARD_ROW = 18;
+
+/** The station's contract board: each job, what it pays, and a tick once the hold fills it. */
+function contractBoard(ctx, state, x, y, w) {
+  panel(ctx, x, y, w, BOARD_TOP + CONTRACTS.length * BOARD_ROW);
+  text(ctx, 'HALYARD CONTRACTS', x + 14, y + 22, 13, AMBER, 800);
+  text(ctx, `paid on docking: ${contractPay(state)}`, x + w - 14, y + 22, 12, DIM, 700, 'right');
+  for (let index = 0; index < CONTRACTS.length; index += 1) {
+    const c = CONTRACTS[index];
+    const done = contractDone(state, c);
+    const line = y + 44 + index * BOARD_ROW;
+    const progress = c.site !== undefined ? '' : ` ${Math.min(c.count, state.cargo[c.kind])}/${c.count}`;
+    text(ctx, done ? 'DONE' : '·', x + 14, line, 11, done ? '#9fe8a0' : DIM, 800);
+    text(ctx, `${c.title}${done ? '' : progress}`, x + 58, line, 13, done ? '#9fe8a0' : INK, 600);
+    text(ctx, `+${c.reward}`, x + w - 14, line, 13, done ? '#9fe8a0' : AMBER, 800, 'right');
+  }
+}
+
+/** The hold: samples carried, by kind. */
+function cargoRow(ctx, state, x, y) {
+  const kinds = [['ORE', 'ore', '#ffd27a'], ['ICE', 'ice', '#9fe8ff'], ['BIO', 'bio', '#9fe8a0'], ['RELIC', 'relic', '#d8b4ff'], ['LOG', 'log', '#ffb454']];
+  text(ctx, 'HOLD', x, y, 12, DIM, 800);
+  let cx = x + 46;
+  for (let index = 0; index < kinds.length; index += 1) {
+    const [name, key, color] = kinds[index];
+    text(ctx, `${name} ${state.cargo[key]}`, cx, y, 13, state.cargo[key] > 0 ? color : DIM, 800);
+    cx += name.length * 8 + 22;
+  }
+}
+
+/** Every panel of the ground view: battery and hull, hold, contracts, log, dig meter, banner. */
+export function drawGroundHud(ctx, state, site) {
+  const ground = state.landed;
+  const body = bodyById(ground.id);
+  const surface = surfaceOf(ground.id);
+  panel(ctx, 16, 136, 330, 186);
+  text(ctx, `ON ${body.name.toUpperCase()}`, 30, 162, 13, TEAL, 800);
+  text(ctx, `${sitesLeft(state, surface).length} of ${surface.sites.length} sites left`, 332, 162, 12, DIM, 700, 'right');
+  text(ctx, 'BATTERY', 30, 190, 12, DIM, 700);
+  text(ctx, `${Math.round(ground.battery)}`, 332, 192, 22, ground.battery < 30 ? RED : INK, 800, 'right');
+  bar(ctx, 30, 200, 300, 8, ground.battery / ROVER.battery, ground.battery < 30 ? RED : TEAL);
+  text(ctx, 'HULL', 30, 230, 12, DIM, 700);
+  text(ctx, `${Math.round(state.ship.hull)}`, 332, 232, 18, INK, 800, 'right');
+  bar(ctx, 30, 240, 300, 6, state.ship.hull / 100, state.ship.hull < 35 ? RED : '#c9d3e0');
+  text(ctx, 'RETURN WINDOW', 30, 270, 12, DIM, 700);
+  text(ctx, clock(windowLeft(state)), 332, 272, 20, windowLeft(state) < 60 ? RED : INK, 800, 'right');
+  cargoRow(ctx, state, 30, 304);
+  logPanel(ctx, state, 136);
+  // The board grows with the contract table, so it is anchored to the bottom edge.
+  contractBoard(ctx, state, 16, VIEW.height - 16 - (BOARD_TOP + CONTRACTS.length * BOARD_ROW), 420);
+  if (site !== null) {
+    const x = VIEW.width / 2 - 150;
+    const y = VIEW.height - 64;
+    panel(ctx, x, y, 300, 46);
+    const active = ground.dig.id === site.id && ground.dig.progress > 0;
+    text(ctx, active ? `DIGGING ${site.name.toUpperCase()}` : `HOLD E TO DIG ${site.name.toUpperCase()}`, x + 150, y + 20, 13, AMBER, 800, 'center');
+    bar(ctx, x + 16, y + 30, 268, 6, active ? ground.dig.progress : 0, AMBER);
+  } else text(ctx, 'W drive  ·  A/D steer  ·  E dig  ·  back on the lander pad, L lifts off', VIEW.width / 2 + 120, VIEW.height - 20, 13, '#f1f4fa', 600, 'center');
+  if (state.phase === 'fly') banner(ctx, state, 136);
+}
+
 /** Every flying-view HUD panel. `info` is world.target(); `near` is the body in scan range or null. */
 export function drawHud(ctx, state, info, near) {
   gauges(ctx, state);
@@ -199,23 +275,13 @@ export function drawHud(ctx, state, info, near) {
   miniChart(ctx, state);
   scanMeter(ctx, state, near);
   if (state.phase === 'fly') banner(ctx, state);
-  if (near === null) text(ctx, 'W thrust  ·  A/D turn  ·  E scan  ·  M chart  ·  the dashed line is where you coast for free', VIEW.width / 2, VIEW.height - 20, 13, DIM, 600, 'center');
-}
-
-/** The title screen, drawn over the attract-mode flight. */
-export function drawTitle(ctx) {
-  ctx.fillStyle = 'rgba(3,5,12,0.55)';
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  text(ctx, 'SLINGSHOT', VIEW.width / 2, 250, 96, INK, 900, 'center');
-  text(ctx, 'ONE TANK TO THE FAR BEACON', VIEW.width / 2, 296, 22, AMBER, 800, 'center');
-  const lines = [
-    'Gravity bends your course for free. Every burn costs fuel you cannot buy back.',
-    'Scan worlds for data. Each scan can refuel you, scorch you, or put new places on the chart.',
-    'Grapple the Far Beacon at the edge of the Reach and dock it at Halyard before the window shuts.',
-  ];
-  for (let index = 0; index < lines.length; index += 1) text(ctx, lines[index], VIEW.width / 2, 350 + index * 28, 17, '#c9d3e0', 600, 'center');
-  text(ctx, 'PRESS ENTER OR CLICK TO LAUNCH', VIEW.width / 2, 470, 20, TEAL, 800, 'center');
-  text(ctx, 'W thrust · A/D turn · E scan · M sector chart · P pause', VIEW.width / 2, 506, 14, DIM, 600, 'center');
+  const ground = state.phase === 'fly' ? landable(state) : null;
+  if (ground !== null && near === null) {
+    const x = VIEW.width / 2 - 170;
+    panel(ctx, x, VIEW.height - 64, 340, 46);
+    text(ctx, `L: DROP ROVER ON ${bodyById(ground.id).name.toUpperCase()}`, x + 170, VIEW.height - 44, 14, AMBER, 800, 'center');
+    text(ctx, `${sitesLeft(state, ground).length} dig sites  ·  -${ROVER.dropFuel} fuel`, x + 170, VIEW.height - 26, 12, INK, 600, 'center');
+  } else if (near === null) text(ctx, 'W thrust · A/D turn · E scan · L land · M chart', VIEW.width / 2 + 40, VIEW.height - 20, 13, DIM, 600, 'center');
 }
 
 /** The chart screen's legend and title, over drawChart. */
@@ -239,34 +305,4 @@ export function drawChartHud(ctx, state) {
   }
   logPanel(ctx, state);
   text(ctx, 'Orange wake: the route you flew. Dashed: where you coast from here. M to return.', VIEW.width / 2, VIEW.height - 20, 13, DIM, 600, 'center');
-}
-
-/** The end-of-run card: won or lost, why, and the score worked out line by line. */
-export function drawEnd(ctx, state) {
-  // The scene stays visible on the left (station, beacon on its tow line); the card sits right.
-  const x = VIEW.width - 560;
-  const shade = ctx.createLinearGradient(x - 200, 0, x + 80, 0);
-  shade.addColorStop(0, 'rgba(3,5,12,0)');
-  shade.addColorStop(1, 'rgba(3,5,12,0.72)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(x - 200, 0, VIEW.width - x + 200, VIEW.height);
-  const won = state.phase === 'won';
-  const mid = x + 260;
-  panel(ctx, x, 120, 520, 440);
-  text(ctx, won ? 'BEACON HOME' : 'LOST IN THE REACH', mid, 180, 40, won ? TEAL : RED, 900, 'center');
-  text(ctx, state.endReason, mid, 214, 17, INK, 600, 'center');
-  const rows = [
-    ['Data from scans and swings', state.data],
-    ['Beacon docked', won ? 500 : 0],
-    ['Fuel left x3', won ? Math.round(state.ship.fuel * 3) : 0],
-    ['Seconds left on window', won ? Math.round(windowLeft(state)) : 0],
-  ];
-  for (let index = 0; index < rows.length; index += 1) {
-    text(ctx, rows[index][0], x + 36, 270 + index * 34, 18, DIM, 600);
-    text(ctx, `${rows[index][1]}`, x + 484, 270 + index * 34, 20, INK, 800, 'right');
-  }
-  text(ctx, 'SCORE', x + 36, 426, 22, AMBER, 800);
-  text(ctx, `${state.score}`, x + 484, 428, 34, AMBER, 900, 'right');
-  text(ctx, `${state.scanned.size} worlds scanned · ${state.swings} slingshots · ${state.fuelSaved} fuel saved`, mid, 476, 15, DIM, 600, 'center');
-  text(ctx, 'PRESS ENTER TO FLY AGAIN', mid, 526, 16, TEAL, 800, 'center');
 }

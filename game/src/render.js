@@ -2,7 +2,10 @@
 // backdrop with parallax stars and nebulae, the hazard zones, the ship's wake, every place (charted
 // ones lit and named, uncharted ones a dim unknown signal), the scan ring, the dashed free-coast
 // course with its impact warning, pointers to the places a scan just revealed, the Far Beacon on
-// its tow line and the ship. Also the full sector chart (M). The HUD panels on top are hud.js's job.
+// its tow line and the ship with an arrow for where it is drifting, and the glowing arc of the
+// last gravity swing with its free turn.
+// It also lends chart.js the shared pieces (backdrop, hazards, labels, route and course lines).
+// The HUD panels on top are hud.js's job.
 import { BODIES } from './worlds.js';
 import { HAZARDS } from './hazards.js';
 import { SCAN, VIEW } from './config.js';
@@ -31,7 +34,7 @@ export function toScreen(cam, x, y) {
   return { x: (x - cam.x) * cam.zoom + VIEW.width / 2, y: (y - cam.y) * cam.zoom + VIEW.height / 2 };
 }
 
-function backdrop(ctx, cam) {
+export function backdrop(ctx, cam) {
   const g = ctx.createLinearGradient(0, 0, 0, VIEW.height);
   g.addColorStop(0, '#05070f');
   g.addColorStop(1, '#0a0d1c');
@@ -59,7 +62,7 @@ function backdrop(ctx, cam) {
   ctx.globalAlpha = 1;
 }
 
-function hazards(ctx, cam, time) {
+export function hazards(ctx, cam, time) {
   for (let index = 0; index < HAZARDS.length; index += 1) {
     const zone = HAZARDS[index];
     const p = toScreen(cam, zone.x, zone.y);
@@ -109,9 +112,29 @@ function hazards(ctx, cam, time) {
   }
 }
 
+/** The whole route flown so far as one bold glowing line, for the chart and the end map. */
+export function routeLine(ctx, cam, route) {
+  if (route.length < 2) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [width, color] of [[10, 'rgba(255,170,70,0.16)'], [3, 'rgba(255,200,120,0.9)']]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (let index = 0; index < route.length; index += 1) {
+      const p = toScreen(cam, route[index].x, route[index].y);
+      if (index === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function wake(ctx, cam, trail) {
   if (trail.length < 2) return;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   for (let index = 1; index < trail.length; index += 1) {
     const a = toScreen(cam, trail[index - 1].x, trail[index - 1].y);
     const b = toScreen(cam, trail[index].x, trail[index].y);
@@ -123,7 +146,7 @@ function wake(ctx, cam, trail) {
   }
 }
 
-function label(ctx, x, y, title, sub, color) {
+export function label(ctx, x, y, title, sub, color) {
   ctx.textAlign = 'center';
   ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
   ctx.lineWidth = 4;
@@ -201,7 +224,7 @@ function scanRing(ctx, cam, state, near) {
   ctx.restore();
 }
 
-function courseLine(ctx, cam, plan) {
+export function courseLine(ctx, cam, plan) {
   if (plan === null || plan.points.length < 2) return;
   ctx.save();
   ctx.lineWidth = 2.5;
@@ -238,7 +261,7 @@ function courseLine(ctx, cam, plan) {
   }
 }
 
-function towLine(ctx, cam, state, time) {
+export function towLine(ctx, cam, state, time) {
   if (!state.tow) return;
   const ship = state.ship;
   const v = Math.max(1, speedOf(ship));
@@ -258,17 +281,138 @@ function towLine(ctx, cam, state, time) {
 }
 
 /** Draw the flying view: everything but the HUD. `plan` is the free-coast forecast or null. */
+const SWING_SECONDS = 4;
+
+/**
+ * The swing just flown: its stretch of wake drawn thick and glowing, arrows at the way in and the
+ * way out, and the turn gravity gave written beside the planet, for a few seconds after it ends.
+ */
+function swingArc(ctx, cam, state) {
+  const swing = state.lastSwing;
+  if (swing === null || state.time - swing.t > SWING_SECONDS || swing.path.length < 3) return;
+  const pts = swing.path.map((p) => toScreen(cam, p.x, p.y));
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [width, color] of [[16, 'rgba(255,170,70,0.18)'], [7, 'rgba(255,190,100,0.55)'], [3, '#ffe0a8']]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let index = 1; index < pts.length; index += 1) ctx.lineTo(pts[index].x, pts[index].y);
+    ctx.stroke();
+  }
+  const arrow = (a, b, label) => {
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    ctx.fillStyle = '#ffe0a8';
+    ctx.beginPath();
+    ctx.moveTo(b.x + Math.cos(ang) * 14, b.y + Math.sin(ang) * 14);
+    ctx.lineTo(b.x + Math.cos(ang + 2.5) * 12, b.y + Math.sin(ang + 2.5) * 12);
+    ctx.lineTo(b.x + Math.cos(ang - 2.5) * 12, b.y + Math.sin(ang - 2.5) * 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(3,5,12,0.85)';
+    ctx.strokeText(label, b.x - Math.sin(ang) * 22, b.y + Math.cos(ang) * 22);
+    ctx.fillText(label, b.x - Math.sin(ang) * 22, b.y + Math.cos(ang) * 22);
+  };
+  arrow(pts[0], pts[1], 'IN');
+  arrow(pts[pts.length - 2], pts[pts.length - 1], 'OUT');
+  // The label sits on the far side of the arc's middle from the planet.
+  const body = bodyById(swing.id);
+  const c = toScreen(cam, body.x, body.y);
+  const mid = pts[Math.floor(pts.length / 2)];
+  const away = Math.atan2(mid.y - c.y, mid.x - c.x);
+  const lx = mid.x + Math.cos(away) * 70;
+  const ly = mid.y + Math.sin(away) * 50;
+  ctx.textAlign = Math.cos(away) > 0.3 ? 'left' : Math.cos(away) < -0.3 ? 'right' : 'center';
+  ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+  ctx.lineWidth = 6;
+  ctx.strokeText(`${swing.degrees}° FREE TURN`, lx, ly);
+  ctx.fillStyle = '#ffb347';
+  ctx.fillText(`${swing.degrees}° FREE TURN`, lx, ly);
+  ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+  ctx.lineWidth = 4;
+  const sub = `${swing.used} fuel burned · ${swing.saved} fuel saved`;
+  ctx.strokeText(sub, lx, ly + 22);
+  ctx.fillStyle = '#f1f4fa';
+  ctx.fillText(sub, lx, ly + 22);
+  ctx.restore();
+}
+
 export function drawSpace(ctx, state, cam, plan, near, time) {
   backdrop(ctx, cam);
   hazards(ctx, cam, time);
   wake(ctx, cam, state.trail);
   places(ctx, cam, state, time);
+  swingArc(ctx, cam, state);
   scanRing(ctx, cam, state, near);
   courseLine(ctx, cam, plan);
   towLine(ctx, cam, state, time);
   revealPointers(ctx, cam, state);
   const s = toScreen(cam, state.ship.x, state.ship.y);
-  paintShip(ctx, s.x, s.y, state.ship.angle, 34, state.ship.burning, time);
+  // A soft halo so the skiff's silhouette reads against planets and black alike, then the ship
+  // itself at a size a judge sees on a small cover, with its name beside it.
+  const halo = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, 46);
+  halo.addColorStop(0, 'rgba(255,220,170,0.22)');
+  halo.addColorStop(1, 'rgba(255,220,170,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, 46, 0, Math.PI * 2);
+  ctx.fill();
+  paintShip(ctx, s.x, s.y, state.ship.angle, 56, state.ship.burning, time);
+  ctx.save();
+  ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(3,5,12,0.85)';
+  ctx.strokeText('SKIFF', s.x + 34, s.y - 26);
+  ctx.fillStyle = '#ffb454';
+  ctx.fillText('SKIFF', s.x + 34, s.y - 26);
+  ctx.restore();
+  driftArrow(ctx, s, state.ship);
+}
+
+/**
+ * The drift arrow: where the skiff is actually sliding, which is rarely where its nose points.
+ * Its length grows with speed, so a burn that changes the drift shows at once.
+ */
+function driftArrow(ctx, s, ship) {
+  const v = speedOf(ship);
+  if (v < 20) return;
+  const ux = ship.vx / v;
+  const uy = ship.vy / v;
+  const from = 40;
+  const to = from + Math.min(90, 24 + v * 0.3);
+  const ax = s.x + ux * to;
+  const ay = s.y + uy * to;
+  ctx.save();
+  // White, so it never blends into the teal course line it usually runs along.
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(s.x + ux * from, s.y + uy * from);
+  ctx.lineTo(ax, ay);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(ax + ux * 10, ay + uy * 10);
+  ctx.lineTo(ax - uy * 7, ay + ux * 7);
+  ctx.lineTo(ax + uy * 7, ay - ux * 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(3,5,12,0.85)';
+  const label = `DRIFT ${Math.round(v)}`;
+  // Beside the arrowhead, not past it, so the label never covers the head.
+  ctx.strokeText(label, ax - uy * 20, ay + ux * 20 + 4);
+  ctx.fillText(label, ax - uy * 20, ay + ux * 20 + 4);
+  ctx.restore();
 }
 
 /** How long a scan's reveal pointers stay up, in seconds. */
@@ -326,55 +470,4 @@ function revealPointers(ctx, cam, state) {
 export function followCamera(state, zoom) {
   const ship = state.ship;
   return { x: ship.x + ship.vx * 0.9, y: ship.y + ship.vy * 0.9, zoom };
-}
-
-/** The camera that fits the whole sector on screen, for the chart. */
-export function chartCamera() {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let index = 0; index < BODIES.length; index += 1) {
-    const body = BODIES[index];
-    minX = Math.min(minX, body.x - body.r);
-    maxX = Math.max(maxX, body.x + body.r);
-    minY = Math.min(minY, body.y - body.r);
-    maxY = Math.max(maxY, body.y + body.r);
-  }
-  const zoom = Math.min((VIEW.width - 360) / (maxX - minX), (VIEW.height - 200) / (maxY - minY));
-  return { x: (minX + maxX) / 2 + 150 / zoom, y: (minY + maxY) / 2 + 10 / zoom, zoom };
-}
-
-/** The sector chart: the whole Reach at once, with the route flown so far and the course ahead. */
-export function drawChart(ctx, state, plan, time) {
-  const cam = chartCamera();
-  backdrop(ctx, cam);
-  hazards(ctx, cam, time);
-  wake(ctx, cam, state.trail);
-  courseLine(ctx, cam, plan);
-  for (let index = 0; index < BODIES.length; index += 1) {
-    const body = BODIES[index];
-    if (body.kind === 'beacon' && state.tow) continue;
-    const p = toScreen(cam, body.x, body.y);
-    const known = state.known.has(body.id);
-    const r = Math.max(6, body.r * cam.zoom * 1.6);
-    ctx.save();
-    if (!known) ctx.globalAlpha = 0.28;
-    paintBody(ctx, body, p.x, p.y, r, time);
-    ctx.restore();
-    const name = known ? body.name.toUpperCase() : '?';
-    const sub = !known ? '' : body.scan === null ? 'HOME' : state.scanned.has(body.id) ? 'SCANNED' : `+${body.scan.data}`;
-    label(ctx, p.x, p.y + r + 16, name, sub, state.scanned.has(body.id) ? '#8a93a8' : '#9fe8c8');
-  }
-  towLine(ctx, cam, state, time);
-  const s = toScreen(cam, state.ship.x, state.ship.y);
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255,180,84,0.9)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, 30, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-  paintShip(ctx, s.x, s.y, state.ship.angle, 40, state.ship.burning, time);
-  label(ctx, s.x, s.y - 52, 'SKIFF', `FUEL ${Math.round(state.ship.fuel)}`, '#ffb454');
 }

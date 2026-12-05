@@ -3,7 +3,7 @@
 // including which places it reveals next. Adding a world is adding a row; physics.js, world.js and
 // render.js read every row the same way.
 //
-// kind    picks the painter in render.js: port, rock, ice, ocean, lava, gas, ruin, star, beacon
+// kind    picks the painter in painters.js: port, rock, ice, ocean, lava, gas, ruin, star, beacon
 // mass    gravity pull (G * mass); 0 means the body does not pull at all
 // known   true when the place is on the chart at launch; the rest appear as scans reveal them
 // scan    data points, fuel and hull change, the places it reveals, and the log line it writes

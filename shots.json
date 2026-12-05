@@ -1,6 +1,6 @@
 [
-  { "name": "1-chart.jpg", "query": "?shot=chart" },
+  { "name": "1-ground.jpg", "query": "?shot=ground" },
   { "name": "2-swing.jpg", "query": "?shot=swing" },
-  { "name": "3-scan.jpg", "query": "?shot=scan" },
+  { "name": "3-chart.jpg", "query": "?shot=chart" },
   { "name": "4-home.jpg", "query": "?shot=home" }
 ]

@@ -2,7 +2,8 @@
 // only). Fly a survey skiff out of Halyard Station with one tank of fuel and an 8-minute return
 // window; gravity bends your course for free, every burn costs fuel. Scan the Reach's 20 places
 // (a station, 17 worlds, a star and the Far Beacon; only 2 charted at launch, each scan reveals
-// more and can refuel, scorch or guide you), dodge 6 hazard zones, and dock the Far Beacon home.
+// more and can refuel, scorch or guide you), dodge 6 hazard zones, drop the rover onto 12 worlds
+// to dig 33 sites for samples and fill the station's 8 contracts, and dock the Far Beacon home.
 // The game is game/ (plain HTML, canvas and ES modules, no library, no network); this program
 // copies game/ and screenshots/ to /output and writes /output/dossier.json, the summary the judge
 // reads, with the vendored make.fun library.

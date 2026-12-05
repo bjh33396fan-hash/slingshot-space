@@ -1,6 +1,7 @@
-// ROLE: the controls. Keyboard (W/up thrust, A/D or left/right turn, E or space scan, M chart,
-// P pause, Enter start) and touch or mouse (hold the left half to turn, the right half to thrust),
-// read once a step into { turn, thrust, scan } plus one-shot presses.
+// ROLE: the controls. Keyboard (W/up thrust or drive, A/D or left/right turn, E or space scan or
+// dig, L drop the rover or lift it off, M chart, P pause, Enter start) and touch or mouse (hold
+// the left half to turn, the right half to thrust), read once a step into { turn, thrust, scan,
+// land } plus one-shot presses.
 
 const held = new Set();
 const pressed = new Set();
@@ -11,7 +12,7 @@ const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right',
   KeyE: 'scan', Space: 'scan',
-  KeyM: 'chart', KeyP: 'pause', Enter: 'start', Escape: 'pause',
+  KeyM: 'chart', KeyP: 'pause', Enter: 'start', Escape: 'pause', KeyL: 'land',
 };
 
 export function attachInput(target) {
@@ -47,7 +48,7 @@ export function readControls() {
     if (pointer.x < 0.5) turn = pointer.x < 0.25 ? -1 : 1;
     else thrust = true;
   }
-  return { turn, thrust, scan: held.has('scan') };
+  return { turn, thrust, scan: held.has('scan'), land: took('land') };
 }
 
 /** True once for each press of `action` since the last call. */

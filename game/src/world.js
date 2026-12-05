@@ -1,12 +1,14 @@
 // ROLE: the rules of SLINGSHOT. One run: launch from Halyard Station with one tank of fuel and an
 // 8-minute return window, coast on gravity, scan worlds for data (each scan can refuel, scorch the
 // hull, and reveal the next places on the chart), swing round planets to turn for free, grapple the
-// Far Beacon and bring it home before the window shuts. Reads the map from worlds.js and the dangers
-// from hazards.js; knows nothing about drawing.
+// Far Beacon and bring it home before the window shuts. Over a landable world the skiff can hold
+// orbit and drop its rover instead (surface.js runs the ground game while it is down). Reads the
+// map from worlds.js and the dangers from hazards.js; knows nothing about drawing.
 import { BODIES, HOME_ID } from './worlds.js';
 import { HAZARDS } from './hazards.js';
 import { SCAN, SCORE, SHIP, WINDOW_SECONDS } from './config.js';
 import { advance, bodyHit, fuelForTurn, forecast } from './physics.js';
+import { contractPay, land, landable, surfaceStep } from './surface.js';
 
 export const EVENT_SCAN = 1;
 export const EVENT_REVEAL = 2;
@@ -42,24 +44,34 @@ export function freshState() {
     fuelSaved: 0,
     /** The last scan's reveals, { from, ids, t }, drawn as pointers for a few seconds; or null. */
     reveal: null,
+    /** The last gravity swing ({ id, path (its stretch of wake), degrees, saved, used, t }), or null. */
+    lastSwing: null,
     swing: null,
     tow: false,
     trail: [],
+    /** Every 4th wake point of the whole run (never trimmed), and how many wake points so far. */
+    route: [],
+    trailCount: 0,
     banner: { text: 'LAUNCH', sub: 'Gravity is free. Fuel is not.', age: 0 },
     phase: 'fly',
     endReason: '',
     score: 0,
     steps: 0,
     hazard: null,
+    /** The rover's ground game while it is down ({ id, rover, battery, dig, tracks, ... }), or null. */
+    landed: null,
+    dug: new Set(),
+    cargo: { ore: 0, ice: 0, bio: 0, relic: 0, log: 0 },
+    landings: 0,
   };
 }
 
-function addLog(state, text, kind) {
+export function addLog(state, text, kind) {
   state.log.unshift({ t: state.time, text, kind });
   if (state.log.length > LOG_MAX) state.log.length = LOG_MAX;
 }
 
-function setBanner(state, text, sub) {
+export function setBanner(state, text, sub) {
   state.banner = { text, sub, age: 0 };
 }
 
@@ -173,11 +185,12 @@ function trackSwing(state) {
   }
   const heading = Math.atan2(ship.vy, ship.vx);
   if (state.swing === null && near !== null) {
-    state.swing = { id: near.id, heading, fuel: ship.fuel };
+    state.swing = { id: near.id, heading, fuel: ship.fuel, mark: state.trail.length };
     return 0;
   }
   if (state.swing !== null && (near === null || near.id !== state.swing.id)) {
     const body = BY_ID.get(state.swing.id);
+    const swingStart = state.swing.mark;
     let turn = heading - state.swing.heading;
     while (turn > Math.PI) turn -= 2 * Math.PI;
     while (turn < -Math.PI) turn += 2 * Math.PI;
@@ -189,6 +202,8 @@ function trackSwing(state) {
       state.swings += 1;
       state.fuelSaved += saved;
       state.data += Math.round(degrees / 6);
+      // Remembered for the drawing: where on the wake the swing began, and what it gave.
+      state.lastSwing = { id: body.id, path: state.trail.slice(Math.max(0, swingStart - 2)), degrees, saved, used: Math.max(0, Math.round(used)), t: state.time };
       addLog(state, `Swung round ${body.name}: turned ${degrees}°, saved ${saved} fuel.`, 'swing');
       setBanner(state, `SLINGSHOT ${body.name.toUpperCase()}`, `TURNED ${degrees}°  ·  ${saved} FUEL SAVED`);
       return EVENT_SWING;
@@ -200,14 +215,14 @@ function trackSwing(state) {
 function end(state, won, reason) {
   state.phase = won ? 'won' : 'lost';
   state.endReason = reason;
-  state.score = state.data + (won ? SCORE.beaconHome + Math.round(state.ship.fuel * SCORE.perFuel) + Math.round(windowLeft(state) * SCORE.perSecond) : 0);
+  state.score = state.data + (won ? SCORE.beaconHome + contractPay(state) + Math.round(state.ship.fuel * SCORE.perFuel) + Math.round(windowLeft(state) * SCORE.perSecond) : 0);
   setBanner(state, won ? 'BEACON HOME' : 'LOST', reason);
   return EVENT_END;
 }
 
 /**
- * Advance one step. `input` is { turn: -1 | 0 | 1, thrust: bool, scan: bool }. Returns the events
- * that happened as bit flags (EVENT_*).
+ * Advance one step. `input` is { turn: -1 | 0 | 1, thrust: bool, scan: bool, land: bool }. Returns
+ * the events that happened as bit flags (EVENT_* here and in surface.js).
  */
 export function step(state, dt, input) {
   if (state.phase !== 'fly') return 0;
@@ -216,6 +231,20 @@ export function step(state, dt, input) {
   state.time += dt;
   state.steps += 1;
   state.banner.age += dt;
+  if (state.landed !== null) {
+    // The skiff holds orbit; the rover is on the ground.
+    events |= surfaceStep(state, dt, input);
+    if (ship.hull <= 0) {
+      ship.hull = 0;
+      return events | end(state, false, `Rover lost: ${state.hazard !== null ? state.hazard.name : 'too much damage'}.`);
+    }
+    if (windowLeft(state) <= 0) return events | end(state, false, 'The return window closed with the rover still down.');
+    return events;
+  }
+  if (input.land === true) {
+    const ground = landable(state);
+    if (ground !== null) return land(state, ground);
+  }
   ship.angle += input.turn * SHIP.turn * dt;
   ship.burning = input.thrust && ship.fuel > 0;
   if (ship.burning) ship.fuel = Math.max(0, ship.fuel - SHIP.burn * dt);
@@ -246,6 +275,9 @@ export function step(state, dt, input) {
   if (state.steps % TRAIL_EVERY === 0) {
     state.trail.push({ x: ship.x, y: ship.y });
     if (state.trail.length > TRAIL_MAX) state.trail.shift();
+    // The whole run, sampled more sparsely and never trimmed, for the end screen's route map.
+    if (state.trailCount % 4 === 0) state.route.push({ x: ship.x, y: ship.y });
+    state.trailCount += 1;
   }
   events |= trackSwing(state);
 

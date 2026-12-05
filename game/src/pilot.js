@@ -1,9 +1,11 @@
 // ROLE: the demo pilot. Flies a route of places the way a careful player would: point the course
 // at the next world, burn only when the coast line misses it, hold the scan key once in range, and
-// burn sideways when the forecast ends in a crash. The screenshot scenes and the title screen's
-// attract mode use it, so every staged frame is real play under the real rules.
-import { SCAN, STEP } from './config.js';
+// burn sideways when the forecast ends in a crash; on the worlds it is told to land on, drop the
+// rover, drive it site to site, dig, and lift off before the battery runs low. The screenshot
+// scenes and the title screen's attract mode use it, so every staged frame is real play.
+import { ROVER, SCAN, STEP } from './config.js';
 import { bodyById, course, speedOf } from './world.js';
+import { diggable, landable, sitesLeft, surfaceOf } from './surface.js';
 
 /** Cruise speed the pilot aims for, in world units per second. */
 const CRUISE = 190;
@@ -38,9 +40,15 @@ function steer(ship, wanted, burn) {
 
 /**
  * One step of input for `state` flying toward the body with id `goal`. Returns
- * { turn, thrust, scan } exactly as the keyboard would give it.
+ * { turn, thrust, scan, land } exactly as the keyboard would give it. Over a world in `drops`
+ * that it has just scanned it drops the rover, and while the rover is down it drives it.
  */
-export function pilot(state, goal) {
+export function pilot(state, goal, drops = []) {
+  if (state.landed !== null) return roverPilot(state);
+  const ground = landable(state);
+  if (ground !== null && drops.includes(ground.id) && sitesLeft(state, ground).length === ground.sites.length) {
+    return { turn: 0, thrust: false, scan: false, land: true };
+  }
   const ship = state.ship;
   const body = bodyById(goal);
   const dx = body.x - ship.x;
@@ -78,4 +86,41 @@ export function pilot(state, goal) {
   const input = steer(ship, Math.atan2(ey, ex), !coasting && error > SLACK && (!inRange || speedOf(ship) > 120));
   input.scan = inRange;
   return input;
+}
+
+/** Battery below this, the rover pilot stops digging and heads back to the lander. */
+const RESERVE = 30;
+
+/**
+ * Drive the rover: to the nearest undug site, hold E there, and when the sites are done or the
+ * battery runs low, back to the lander and lift off.
+ */
+function roverPilot(state) {
+  const ground = state.landed;
+  const rover = ground.rover;
+  const surface = surfaceOf(ground.id);
+  if (diggable(state) !== null) return { turn: 0, thrust: false, scan: true, land: false };
+  let goal = surface.lander;
+  if (ground.battery > RESERVE) {
+    let bestD = Infinity;
+    const left = sitesLeft(state, surface);
+    for (let index = 0; index < left.length; index += 1) {
+      const d = Math.hypot(left[index].x - rover.x, left[index].y - rover.y);
+      if (d < bestD) {
+        goal = left[index];
+        bestD = d;
+      }
+    }
+  }
+  const dx = goal.x - rover.x;
+  const dy = goal.y - rover.y;
+  const d = Math.hypot(dx, dy);
+  if (goal === surface.lander && d < ROVER.landerRange * 0.8) return { turn: 0, thrust: false, scan: false, land: true };
+  const off = wrap(Math.atan2(dy, dx) - rover.angle);
+  return {
+    turn: Math.abs(off) < 0.06 ? 0 : off > 0 ? 1 : -1,
+    thrust: Math.abs(off) < 0.6 && (d > 140 || rover.speed < 70),
+    scan: false,
+    land: false,
+  };
 }

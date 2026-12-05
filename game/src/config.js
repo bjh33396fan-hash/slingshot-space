@@ -50,3 +50,16 @@ export const SCORE = {
 
 /** Camera zoom: world units to screen pixels while flying, and on the sector chart. */
 export const CAMERA = { fly: 0.34, chart: 0.052 };
+/** The rover the skiff drops onto a world while it holds orbit above. */
+export const ROVER = {
+  /** Drive acceleration, top speed and the speed it can still crawl at on a flat battery. */
+  accel: 260, maxSpeed: 230, crawl: 45,
+  /** Turn rate in radians per second, and how fast it rolls to a stop off the throttle. */
+  turn: 2.4, brake: 1.6,
+  /** Battery: full charge, drain per second of driving (25 s of drive), recharge at the lander. */
+  battery: 100, drain: 4, recharge: 30,
+  /** Dig sites work within this range and take this many seconds of holding E. */
+  digRange: 80, digSeconds: 1.2,
+  /** Fuel the skiff spends to drop the rover and to haul it back up, and how close to the lander. */
+  dropFuel: 4, liftFuel: 4, landerRange: 110,
+};

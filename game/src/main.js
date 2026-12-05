@@ -1,14 +1,18 @@
 // ROLE: the entry point. Sizes the canvas, runs the fixed-step loop, and moves between the screens
-// of a run: title (with the demo pilot flying behind it), flying, the sector chart, pause and the
-// end card. With ?shot=swing|scan|chart|home it instead stages that screenshot scene once
-// (shots.js), draws it, and sets the page title to "shot ready".
+// of a run: title (with the demo pilot flying behind it), flying, the rover on the ground, the
+// sector chart, pause and the end card. With ?shot=ground|swing|chart|home it instead stages that
+// screenshot scene once (shots.js), draws it, and sets the page title to "shot ready".
 import { FORECAST, STEP, VIEW, CAMERA } from './config.js';
 import { course, freshState, scannable, step, target } from './world.js';
-import { drawChart, drawSpace, followCamera } from './render.js';
-import { drawChartHud, drawEnd, drawHud, drawTitle } from './hud.js';
+import { drawSpace, followCamera } from './render.js';
+import { drawChart, drawRouteMap } from './chart.js';
+import { drawChartHud, drawGroundHud, drawHud } from './hud.js';
+import { drawEnd, drawTitle } from './screens.js';
+import { drawGround } from './render-surface.js';
+import { diggable } from './surface.js';
 import { attachInput, readControls, took } from './input.js';
 import { pilot, resetPilot } from './pilot.js';
-import { ROUTE, stageShot } from './shots.js';
+import { DROPS, ROUTE, stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -38,13 +42,19 @@ function fit() {
  * Draw one whole frame of `state` on `screen`; `focus`, a body, holds it near the centre with the
  * ship in view, and `shift` moves that view right by so many screen pixels (to clear a side card).
  */
-function frame(state, screen, zoom, time, focus = null, shift = 0) {
+function frame(state, screen, zoom, time, focus = null, shift = 0, view = null) {
   ctx.save();
   fit();
   const plan = course(state, FORECAST.seconds, FORECAST.every, STEP);
   if (screen === 'chart') {
     drawChart(ctx, state, plan, time);
     drawChartHud(ctx, state);
+  } else if (screen === 'end') {
+    drawRouteMap(ctx, state, time);
+    drawEnd(ctx, state);
+  } else if (state.landed !== null && screen !== 'title') {
+    drawGround(ctx, state, time, view);
+    drawGroundHud(ctx, state, diggable(state));
   } else {
     const near = state.phase === 'fly' ? scannable(state) : null;
     const cam = focus === null ? followCamera(state, zoom) : { x: focus.x + (state.ship.x - focus.x) * 0.15 + shift / zoom, y: focus.y + (state.ship.y - focus.y) * 0.15, zoom };
@@ -71,7 +81,7 @@ const shot = params.get('shot');
 
 if (shot !== null) {
   const staged = stageShot(shot);
-  frame(staged.state, staged.screen, staged.zoom, staged.state.time, staged.focus, staged.shift);
+  frame(staged.state, staged.screen, staged.zoom, staged.state.time, staged.focus, staged.shift, staged.view);
   document.title = 'shot ready';
 } else {
   attachInput(canvas);
@@ -98,7 +108,7 @@ if (shot !== null) {
     while (spare >= STEP) {
       spare -= STEP;
       if (screen === 'title') {
-        step(state, STEP, pilot(state, ROUTE[demoLeg]));
+        step(state, STEP, pilot(state, ROUTE[demoLeg], DROPS));
         if (demoLeg < ROUTE.length - 1 && state.scanned.has(ROUTE[demoLeg])) demoLeg += 1;
         if (state.phase !== 'fly') {
           state = freshState();

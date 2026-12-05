@@ -1,0 +1,117 @@
+// ROLE: the two maps of the whole Halyard Reach. The sector chart (M): all 20 places at once,
+// charted ones named with what a scan still pays and whether the rover can land, the hazard
+// zones, the route flown so far as one bold line, the dashed course ahead and the skiff. And the
+// end screen's route map: the same Reach shifted left of the score card, only the worlds you
+// scanned named, a gold ring on each world the rover dug, and where the Far Beacon was grappled.
+import { BODIES } from './worlds.js';
+import { VIEW } from './config.js';
+import { paintBody, paintShip } from './painters.js';
+import { surfaceOf } from './surface.js';
+import { backdrop, courseLine, hazards, label, routeLine, toScreen, towLine } from './render.js';
+
+/** The camera that fits the whole sector on screen, leaving room for the chart's panels. */
+export function chartCamera() {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const body of BODIES) {
+    minX = Math.min(minX, body.x - body.r);
+    maxX = Math.max(maxX, body.x + body.r);
+    minY = Math.min(minY, body.y - body.r);
+    maxY = Math.max(maxY, body.y + body.r);
+  }
+  const zoom = Math.min((VIEW.width - 360) / (maxX - minX), (VIEW.height - 200) / (maxY - minY));
+  return { x: (minX + maxX) / 2 + 150 / zoom, y: (minY + maxY) / 2 + 10 / zoom, zoom };
+}
+
+/** A world drawn larger than true scale, so each one reads as a place even on a small cover. */
+function chartRadius(body, cam, least) {
+  return Math.max(least, body.r * cam.zoom * 2.5);
+}
+
+/** The sector chart: the whole Reach at once, with the route flown so far and the course ahead. */
+export function drawChart(ctx, state, plan, time) {
+  const cam = chartCamera();
+  backdrop(ctx, cam);
+  hazards(ctx, cam, time);
+  routeLine(ctx, cam, state.route);
+  courseLine(ctx, cam, plan);
+  for (const body of BODIES) {
+    if (body.kind === 'beacon' && state.tow) continue;
+    const p = toScreen(cam, body.x, body.y);
+    const known = state.known.has(body.id);
+    const r = chartRadius(body, cam, 9);
+    ctx.save();
+    if (!known) ctx.globalAlpha = 0.28;
+    paintBody(ctx, body, p.x, p.y, r, time);
+    ctx.restore();
+    const lands = surfaceOf(body.id) !== null;
+    let sub = '';
+    if (known && body.scan === null) sub = 'HOME';
+    else if (known && state.scanned.has(body.id)) sub = lands ? 'SCANNED · LAND' : 'SCANNED';
+    else if (known) sub = lands ? `+${body.scan.data} · LAND` : `+${body.scan.data}`;
+    // The station's name goes above it, clear of Corve's label just below and to the right.
+    label(ctx, p.x, body.kind === 'port' ? p.y - r - 26 : p.y + r + 16, known ? body.name.toUpperCase() : '?', sub, state.scanned.has(body.id) ? '#8a93a8' : '#9fe8c8');
+  }
+  towLine(ctx, cam, state, time);
+  const s = toScreen(cam, state.ship.x, state.ship.y);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,180,84,0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  paintShip(ctx, s.x, s.y, state.ship.angle, 40, state.ship.burning, time);
+  label(ctx, s.x, s.y - 52, 'SKIFF', `FUEL ${Math.round(state.ship.fuel)}`, '#ffb454');
+}
+
+/** The end screen's map: the whole run at a glance, left of the score card. */
+export function drawRouteMap(ctx, state, time) {
+  const wide = chartCamera();
+  const zoom = wide.zoom * 0.92;
+  // Centre the Reach on x = 350, the middle of the space left of the score card, as big as fits.
+  const cam = { x: wide.x - 150 / wide.zoom + 290 / zoom, y: wide.y, zoom };
+  backdrop(ctx, cam);
+  routeLine(ctx, cam, state.route);
+  for (const body of BODIES) {
+    if (body.kind === 'beacon') {
+      if (state.phase !== 'won') continue;
+      // Where the Beacon was grappled, at the far corner of the loop.
+      const b = toScreen(cam, body.x, body.y);
+      paintBody(ctx, body, b.x, b.y, 12, time);
+      label(ctx, b.x + 8, b.y + 30, 'FAR BEACON', 'GRAPPLED · TOWED HOME', '#7ff0d8');
+      continue;
+    }
+    const p = toScreen(cam, body.x, body.y);
+    const scanned = state.scanned.has(body.id) || body.scan === null;
+    const r = chartRadius(body, cam, 7);
+    ctx.save();
+    if (!scanned) ctx.globalAlpha = 0.3;
+    paintBody(ctx, body, p.x, p.y, r, time);
+    ctx.restore();
+    if (!scanned) continue;
+    const surface = surfaceOf(body.id);
+    const dug = surface === null ? 0 : surface.sites.filter((site) => state.dug.has(site.id)).length;
+    label(ctx, p.x, body.kind === 'port' ? p.y - r - 26 : p.y + r + 16, body.name.toUpperCase(), dug > 0 ? `ROVER · ${dug} DUG` : '', dug > 0 ? '#ffd27a' : '#8a93a8');
+    if (dug === 0) continue;
+    ctx.save();
+    ctx.strokeStyle = '#ffd27a';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#ffb454';
+  ctx.fillText('THE ROUTE YOU FLEW', 32, 44);
+  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#8a93a8';
+  ctx.fillText('Orange: your wake. Gold rings: worlds the rover dug.', 32, 66);
+  ctx.restore();
+}
