@@ -9,6 +9,7 @@ import { HAZARDS } from './hazards.js';
 import { SCAN, SCORE, SHIP, WINDOW_SECONDS } from './config.js';
 import { advance, bodyHit, fuelForTurn, forecast } from './physics.js';
 import { contractPay, land, landable, surfaceStep } from './surface.js';
+import { refitFactor } from './refits.js';
 
 export const EVENT_SCAN = 1;
 export const EVENT_REVEAL = 2;
@@ -63,6 +64,8 @@ export function freshState() {
     dug: new Set(),
     cargo: { ore: 0, ice: 0, bio: 0, relic: 0, log: 0 },
     landings: 0,
+    /** Ids of the refits the rover has dug up and fitted (refits.js). */
+    refits: new Set(),
   };
 }
 
@@ -201,7 +204,7 @@ function trackSwing(state) {
       const saved = Math.max(0, Math.round(fuelForTurn(speedOf(ship), turn) - used));
       state.swings += 1;
       state.fuelSaved += saved;
-      state.data += Math.round(degrees / 6);
+      state.data += Math.round((degrees / 6) * refitFactor(state, 'swing'));
       // Remembered for the drawing: where on the wake the swing began, and what it gave.
       state.lastSwing = { id: body.id, path: state.trail.slice(Math.max(0, swingStart - 2)), degrees, saved, used: Math.max(0, Math.round(used)), t: state.time };
       addLog(state, `Swung round ${body.name}: turned ${degrees}°, saved ${saved} fuel.`, 'swing');
@@ -247,7 +250,7 @@ export function step(state, dt, input) {
   }
   ship.angle += input.turn * SHIP.turn * dt;
   ship.burning = input.thrust && ship.fuel > 0;
-  if (ship.burning) ship.fuel = Math.max(0, ship.fuel - SHIP.burn * dt);
+  if (ship.burning) ship.fuel = Math.max(0, ship.fuel - SHIP.burn * refitFactor(state, 'burn') * dt);
 
   let pushX = 0;
   let pushY = 0;
@@ -262,7 +265,7 @@ export function step(state, dt, input) {
     let hull = zone.hull;
     if (zone.kind === 'belt' && speedOf(ship) > zone.fast) hull *= 2;
     if (hull > 0) {
-      ship.hull -= hull * dt;
+      ship.hull -= hull * refitFactor(state, 'hurt') * dt;
       events |= EVENT_HURT;
     }
     if (zone.fuel > 0) ship.fuel = Math.max(0, ship.fuel - zone.fuel * dt);
@@ -284,7 +287,7 @@ export function step(state, dt, input) {
   const near = scannable(state);
   if (input.scan && near !== null) {
     if (state.scan.id !== near.id) state.scan = { id: near.id, progress: 0 };
-    state.scan.progress += dt / SCAN.seconds;
+    state.scan.progress += dt / (SCAN.seconds * refitFactor(state, 'scan'));
     if (state.scan.progress >= 1) {
       state.scan = { id: null, progress: 0 };
       events |= completeScan(state, near);

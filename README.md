@@ -28,6 +28,11 @@ if you burn nothing more, and the next-world card says whether that free coast r
 - **Contracts:** Halyard Station posts 8 jobs worth 1,000 in all (the Ondine ice core, the Vow
   glyph rubbing, the Kestrel recorder, the Lumen bell crystal, the voice in Echo's stone, 4 ore
   samples, 2 living samples, 3 ice samples), paid when you dock.
+- **Refits:** 6 of the dig sites hold parts the skiff fits on the spot, and each changes the rest
+  of the run: Cold cells (Ondine, rover battery lasts longer), Forge drill (Kessa, faster digs),
+  Ward plating (Vow, hazards hurt less), Kestrel nav-log (Grave, faster scans), Kestrel fuel
+  baffles (Grave, the engine burns 20% less) and Star tablet charts (Echo, slingshots bank double
+  data). Where you land decides what you fly home with.
 - **Danger:** 6 hazard zones: the Cinder flare shell, two rock belts (the Teeth, Harrow gravel),
   two ion storms that drain fuel (the Static Veil, the Murk) and the Brann shear (shoves you
   sideways). The next-world card warns when your free coast runs into one and what it costs. Crash
@@ -52,6 +57,7 @@ It is plain HTML, canvas and ES modules: no library, no network request, no buil
 | `game/src/hazards.js` | the 6 hazard zones as data |
 | `game/src/surfaces.js` | the ground as data: 12 landable worlds, 33 dig sites, 14 ground hazards |
 | `game/src/contracts.js` | the station's 8 contracts as data |
+| `game/src/refits.js` | the 6 refits the rover can dig up, and the rule each one changes |
 | `game/src/config.js` | every tuning number: thrust, fuel burn, gravity, scan range, rover, window, scoring |
 | `game/src/physics.js` | gravity, thrust and drift, the crash test, the free-coast forecast |
 | `game/src/world.js` | the rules of a run: scans, reveals, swings, hazards, towing, win and loss |

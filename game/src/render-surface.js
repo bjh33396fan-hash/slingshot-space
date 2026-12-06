@@ -1,6 +1,6 @@
 // ROLE: the ground view. Draws one frame of the rover on a world's surface: the terrain painted
 // from the world's row in surfaces.js (craters, ice cracks, shallows, lava flows, carved glyphs or
-// a crashed ship), its hazard patches with names and costs, the dig sites (glowing until dug, then
+// a crashed ship) under the same upper-left sun as the planets, its hazard patches with names and costs, the dig sites (glowing until dug, then
 // marked), the lander pad, the rover's tyre tracks and the rover itself, and the skiff holding
 // orbit in the sky band. The ground HUD on top is hud.js's job.
 import { GROUND } from './surfaces.js';
@@ -142,6 +142,38 @@ function terrain(ctx, surface, cam) {
   ctx.restore();
 }
 
+/**
+ * Daylight over the ground, from the same upper-left sun that lights the planets and boulders:
+ * a warm pool of light in the world's glow colour near the horizon, haze where the ground meets
+ * the sky, and the far corners sinking into shadow, so the surface reads as a lit place with
+ * depth rather than an even floor. Painted under the sites and labels, which stay crisp.
+ */
+function sunlight(ctx, surface) {
+  const glow = surface.ground[3];
+  const span = VIEW.height - SKY;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const pool = ctx.createRadialGradient(VIEW.width * 0.3, SKY + span * 0.15, 0, VIEW.width * 0.3, SKY + span * 0.15, VIEW.width * 0.55);
+  pool.addColorStop(0, glow);
+  pool.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, SKY, VIEW.width, span);
+  ctx.restore();
+  ctx.save();
+  const haze = ctx.createLinearGradient(0, SKY, 0, SKY + 70);
+  haze.addColorStop(0, 'rgba(255,240,220,0.22)');
+  haze.addColorStop(1, 'rgba(255,240,220,0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, SKY, VIEW.width, 70);
+  const shade = ctx.createRadialGradient(VIEW.width * 0.42, SKY + span * 0.4, span * 0.45, VIEW.width * 0.5, SKY + span * 0.5, VIEW.width * 0.72);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(8,4,12,0.5)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, SKY, VIEW.width, span);
+  ctx.restore();
+}
+
 function sky(ctx, state, surface, time) {
   const body = bodyById(surface.id);
   const g = ctx.createLinearGradient(0, 0, 0, SKY);
@@ -164,11 +196,29 @@ function sky(ctx, state, surface, time) {
   ctx.restore();
   const thessaly = bodyById('thessaly');
   if (body.id !== 'thessaly') paintBody(ctx, thessaly, 1150, 62, 34, time);
-  paintShip(ctx, 300, 56, 0.1, 40, false, time);
-  ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+  // The skiff big enough to read as the same ship from the space view, on its dashed orbit line.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, VIEW.width, SKY);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255,180,84,0.45)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.lineDashOffset = -time * 20;
+  ctx.beginPath();
+  ctx.ellipse(VIEW.width / 2, 300, 820, 268, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  const halo = ctx.createRadialGradient(300, 56, 0, 300, 56, 52);
+  halo.addColorStop(0, 'rgba(255,220,170,0.28)');
+  halo.addColorStop(1, 'rgba(255,220,170,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(240, 0, 120, SKY);
+  paintShip(ctx, 300, 56, 0.1, 62, false, time);
+  ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffb454';
-  ctx.fillText(`SKIFF HOLDING ORBIT OVER ${body.name.toUpperCase()}  ·  FUEL ${Math.round(state.ship.fuel)}`, 334, 61);
+  ctx.fillText(`SKIFF HOLDING ORBIT OVER ${body.name.toUpperCase()}  ·  FUEL ${Math.round(state.ship.fuel)}`, 350, 62);
 }
 
 function pad(ctx, cam, surface, time) {
@@ -541,6 +591,7 @@ export function drawGround(ctx, state, time, view = null) {
   ctx.rect(0, SKY, VIEW.width, VIEW.height - SKY);
   ctx.clip();
   terrain(ctx, surface, cam);
+  sunlight(ctx, surface);
   patches(ctx, cam, surface, time);
   landmark(ctx, cam, surface, time);
   tracks(ctx, cam, ground);

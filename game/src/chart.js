@@ -1,5 +1,6 @@
 // ROLE: the two maps of the whole Halyard Reach. The sector chart (M): all 20 places at once,
-// charted ones named with what a scan still pays and whether the rover can land, the hazard
+// charted ones named with what a scan still pays and whether the rover can land, a gold ring and
+// dig count on each world the rover has worked, which worlds still hold a refit, the hazard
 // zones, the route flown so far as one bold line, the dashed course ahead and the skiff. And the
 // end screen's route map: the same Reach shifted left of the score card, only the worlds you
 // scanned named, a gold ring on each world the rover dug, and where the Far Beacon was grappled.
@@ -7,6 +8,7 @@ import { BODIES } from './worlds.js';
 import { VIEW } from './config.js';
 import { paintBody, paintShip } from './painters.js';
 import { surfaceOf } from './surface.js';
+import { refitAt } from './refits.js';
 import { backdrop, courseLine, hazards, label, routeLine, toScreen, towLine } from './render.js';
 
 /** The camera that fits the whole sector on screen, leaving room for the chart's panels. */
@@ -46,13 +48,32 @@ export function drawChart(ctx, state, plan, time) {
     if (!known) ctx.globalAlpha = 0.28;
     paintBody(ctx, body, p.x, p.y, r, time);
     ctx.restore();
-    const lands = surfaceOf(body.id) !== null;
+    const ground = surfaceOf(body.id);
+    const lands = ground !== null;
+    // Worlds the rover has already worked carry a gold ring and their dig count, so the chart
+    // shows both halves of the run: where the skiff flew and where the rover went down.
+    const dug = lands ? ground.sites.filter((site) => state.dug.has(site.id)).length : 0;
     let sub = '';
     if (known && body.scan === null) sub = 'HOME';
+    else if (dug > 0) sub = `ROVER · ${dug}/${ground.sites.length} DUG`;
     else if (known && state.scanned.has(body.id)) sub = lands ? 'SCANNED · LAND' : 'SCANNED';
     else if (known) sub = lands ? `+${body.scan.data} · LAND` : `+${body.scan.data}`;
+    // A world still holding a refit says so, which is what makes a landing worth the detour.
+    const spare = lands && known && dug === 0 ? ground.sites.filter((site) => refitAt(site.id) !== null).length : 0;
+    if (spare > 0) sub += spare > 1 ? ` · ${spare} REFITS` : ' · REFIT';
+    if (dug > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ffd27a';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const tint = dug > 0 ? '#ffd27a' : state.scanned.has(body.id) ? '#8a93a8' : '#9fe8c8';
     // The station's name goes above it, clear of Corve's label just below and to the right.
-    label(ctx, p.x, body.kind === 'port' ? p.y - r - 26 : p.y + r + 16, known ? body.name.toUpperCase() : '?', sub, state.scanned.has(body.id) ? '#8a93a8' : '#9fe8c8');
+    label(ctx, p.x, body.kind === 'port' ? p.y - r - 26 : p.y + r + 16, known ? body.name.toUpperCase() : '?', sub, tint);
   }
   towLine(ctx, cam, state, time);
   const s = toScreen(cam, state.ship.x, state.ship.y);

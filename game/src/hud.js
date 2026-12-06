@@ -8,6 +8,7 @@ import { CONTRACTS } from './contracts.js';
 import { ROVER, SHIP, VIEW } from './config.js';
 import { bodyById, speedOf, windowLeft } from './world.js';
 import { contractDone, contractPay, landable, sitesLeft, surfaceOf } from './surface.js';
+import { REFITS, refitFactor } from './refits.js';
 
 export const FONT = '"Segoe UI", system-ui, sans-serif';
 export const INK = '#f1f4fa';
@@ -70,7 +71,7 @@ function gauges(ctx, state) {
   const fuelColor = ship.fuel < 20 ? RED : AMBER;
   text(ctx, 'FUEL', 30, 42, 14, DIM, 700);
   text(ctx, `${Math.round(ship.fuel)}`, 84, 46, 30, fuelColor, 800);
-  text(ctx, `${(ship.fuel / SHIP.burn).toFixed(1)} s of burn left`, 150, 42, 13, DIM, 600);
+  text(ctx, `${(ship.fuel / (SHIP.burn * refitFactor(state, 'burn'))).toFixed(1)} s of burn left`, 150, 42, 13, DIM, 600);
   bar(ctx, 30, 54, 300, 8, ship.fuel / SHIP.fuelMax, fuelColor);
   text(ctx, 'HULL', 30, 88, 14, DIM, 700);
   bar(ctx, 84, 78, 150, 8, ship.hull / SHIP.hullMax, ship.hull < 35 ? RED : '#7fc8ff');
@@ -187,10 +188,17 @@ function banner(ctx, state, top = 100) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.font = `800 30px ${FONT}`;
-  const w = Math.max(ctx.measureText(b.text).width, 300) + 60;
-  panel(ctx, VIEW.width / 2 - w / 2, top, w, 74);
+  let w = Math.max(ctx.measureText(b.text).width, 300) + 60;
+  // A dig that also fits a refit gets a third line saying how the run just changed.
+  const refit = b.refit ?? '';
+  if (refit !== '') {
+    ctx.font = `800 15px ${FONT}`;
+    w = Math.max(w, ctx.measureText(refit).width + 60);
+  }
+  panel(ctx, VIEW.width / 2 - w / 2, top, w, refit === '' ? 74 : 100);
   text(ctx, b.text, VIEW.width / 2, top + 36, 30, b.text.startsWith('SLINGSHOT') || b.text.startsWith('DUG') ? AMBER : TEAL, 800, 'center');
   text(ctx, b.sub, VIEW.width / 2, top + 62, 15, INK, 700, 'center');
+  if (refit !== '') text(ctx, refit, VIEW.width / 2, top + 88, 15, '#9fe8a0', 800, 'center');
   ctx.restore();
 }
 
@@ -236,12 +244,19 @@ function cargoRow(ctx, state, x, y) {
   }
 }
 
+/** The refits fitted so far, by name, out of all the table holds. */
+function refitRow(ctx, state, x, y) {
+  const fitted = REFITS.filter((refit) => state.refits.has(refit.id));
+  text(ctx, `REFITS ${fitted.length}/${REFITS.length}`, x, y, 12, fitted.length > 0 ? '#9fe8a0' : DIM, 800);
+  if (fitted.length > 0) text(ctx, fitted.map((refit) => refit.name).join(' · '), x + 92, y, 12, INK, 700);
+}
+
 /** Every panel of the ground view: battery and hull, hold, contracts, log, dig meter, banner. */
 export function drawGroundHud(ctx, state, site) {
   const ground = state.landed;
   const body = bodyById(ground.id);
   const surface = surfaceOf(ground.id);
-  panel(ctx, 16, 136, 330, 186);
+  panel(ctx, 16, 136, 330, 212);
   text(ctx, `ON ${body.name.toUpperCase()}`, 30, 162, 13, TEAL, 800);
   text(ctx, `${sitesLeft(state, surface).length} of ${surface.sites.length} sites left`, 332, 162, 12, DIM, 700, 'right');
   text(ctx, 'BATTERY', 30, 190, 12, DIM, 700);
@@ -253,6 +268,7 @@ export function drawGroundHud(ctx, state, site) {
   text(ctx, 'RETURN WINDOW', 30, 270, 12, DIM, 700);
   text(ctx, clock(windowLeft(state)), 332, 272, 20, windowLeft(state) < 60 ? RED : INK, 800, 'right');
   cargoRow(ctx, state, 30, 304);
+  refitRow(ctx, state, 30, 330);
   logPanel(ctx, state, 136);
   // The board grows with the contract table, so it is anchored to the bottom edge.
   contractBoard(ctx, state, 16, VIEW.height - 16 - (BOARD_TOP + CONTRACTS.length * BOARD_ROW), 420);

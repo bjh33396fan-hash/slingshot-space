@@ -1,12 +1,14 @@
 // ROLE: the rules of the ground game. Over a scanned world in surfaces.js the skiff can hold orbit
 // and drop its rover (L): drive it (W/A/D) across the terrain, dodge the hazard patches, dig the
 // sites (hold E) for data, fuel, hull and samples, then drive back to the lander and lift off (L).
-// The return window keeps running the whole time, so every landing is a trade. Also the contract
+// The return window keeps running the whole time, so every landing is a trade. Some finds are
+// refits (refits.js) fitted on the spot. Also the contract
 // board: which of contracts.js's jobs the samples in the hold have already filled.
 import { GROUND, SURFACES } from './surfaces.js';
 import { CONTRACTS } from './contracts.js';
 import { ROVER, SCAN } from './config.js';
 import { addLog, bodyById, setBanner } from './world.js';
+import { refitAt, refitFactor } from './refits.js';
 
 export const EVENT_LAND = 64;
 export const EVENT_DIG = 128;
@@ -110,6 +112,13 @@ function dig(state, site) {
     addLog(state, `Contract filled: ${job.title}. Station pays ${job.reward} on docking.`, 'swing');
   }
   setBanner(state, `DUG ${site.name.toUpperCase()}`, bits.join('  ·  '));
+  // Some finds are parts the skiff can use: fitted on the spot, they change the rest of the run.
+  const refit = refitAt(site.id);
+  if (refit !== null && !state.refits.has(refit.id)) {
+    state.refits.add(refit.id);
+    addLog(state, `Refit fitted: ${refit.name}. From now on ${refit.line}.`, 'fuel');
+    state.banner.refit = `REFIT FITTED: ${refit.name.toUpperCase()}  ·  ${refit.line}`;
+  }
   return EVENT_DIG;
 }
 
@@ -136,7 +145,7 @@ export function surfaceStep(state, dt, input) {
   const top = ground.battery > 0 ? ROVER.maxSpeed : ROVER.crawl;
   if (input.thrust) {
     rover.speed = Math.min(top, rover.speed + ROVER.accel * dt);
-    ground.battery = Math.max(0, ground.battery - ROVER.drain * dt);
+    ground.battery = Math.max(0, ground.battery - ROVER.drain * refitFactor(state, 'drain') * dt);
   } else rover.speed *= Math.exp(-ROVER.brake * dt);
   rover.speed = Math.min(rover.speed, top);
   rover.x = Math.min(GROUND.width - 40, Math.max(40, rover.x + Math.cos(rover.angle) * rover.speed * dt));
@@ -155,7 +164,7 @@ export function surfaceStep(state, dt, input) {
     if (Math.hypot(rover.x - patch.x, rover.y - patch.y) > patch.r) continue;
     state.hazard = patch;
     if (patch.hull > 0) {
-      state.ship.hull -= patch.hull * dt;
+      state.ship.hull -= patch.hull * refitFactor(state, 'hurt') * dt;
       events |= 8;
     }
     ground.battery = Math.max(0, ground.battery - patch.battery * dt);
@@ -168,7 +177,7 @@ export function surfaceStep(state, dt, input) {
   const site = diggable(state);
   if (input.scan && site !== null) {
     if (ground.dig.id !== site.id) ground.dig = { id: site.id, progress: 0 };
-    ground.dig.progress += dt / ROVER.digSeconds;
+    ground.dig.progress += dt / (ROVER.digSeconds * refitFactor(state, 'dig'));
     if (ground.dig.progress >= 1) {
       ground.dig = { id: null, progress: 0 };
       events |= dig(state, site);

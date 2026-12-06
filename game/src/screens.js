@@ -51,7 +51,7 @@ export function drawEnd(ctx, state) {
   }
   text(ctx, 'SCORE', x + 36, 430, 22, AMBER, 800);
   text(ctx, `${state.score}`, x + 484, 432, 34, AMBER, 900, 'right');
-  text(ctx, `${state.scanned.size} worlds scanned · ${state.landings} landings · ${state.dug.size} sites dug · ${state.swings} slingshots`, mid, 476, 15, DIM, 600, 'center');
+  text(ctx, `${state.scanned.size} worlds scanned · ${state.landings} landings · ${state.dug.size} sites dug · ${state.refits.size} refits · ${state.swings} slingshots`, mid, 476, 15, DIM, 600, 'center');
   text(ctx, 'PRESS ENTER TO FLY AGAIN', mid, 526, 16, TEAL, 800, 'center');
   finds(ctx, state, x, 576, 520);
 }
