@@ -1,8 +1,9 @@
 // ROLE: the interface over both views. In space: fuel (with seconds of burn left), hull, the
 // return window clock, data banked and fuel saved by swings, the discovery log, the next-place
 // card that says whether the free coast reaches it, the mini chart, the drop-rover prompt and the
-// banners. On the ground: battery, hull, the sample hold, the station's contract board and the dig
-// meter. Also the sector chart's legend. The title and end cards are screens.js's job.
+// banners. On the ground: battery, hull and the window, with the sample hold, the refits and the
+// station's contract board shown on the lander pad, and the dig meter. Also the sector chart's legend.
+// The title and end cards are screens.js's job.
 import { BODIES, HOME_ID } from './worlds.js';
 import { CONTRACTS } from './contracts.js';
 import { ROVER, SHIP, VIEW } from './config.js';
@@ -256,7 +257,12 @@ export function drawGroundHud(ctx, state, site) {
   const ground = state.landed;
   const body = bodyById(ground.id);
   const surface = surfaceOf(ground.id);
-  panel(ctx, 16, 136, 330, 212);
+  // On the lander pad the rover is planning its next dig, so the panel also shows the hold and the
+  // refits and the station's job board opens; out on the ground only the gauges stay, so the view
+  // stays clear for driving.
+  const pad = surface.lander;
+  const onPad = Math.hypot(pad.x - ground.rover.x, pad.y - ground.rover.y) < ROVER.landerRange;
+  panel(ctx, 16, 136, 330, onPad ? 212 : 150);
   text(ctx, `ON ${body.name.toUpperCase()}`, 30, 162, 13, TEAL, 800);
   text(ctx, `${sitesLeft(state, surface).length} of ${surface.sites.length} sites left`, 332, 162, 12, DIM, 700, 'right');
   text(ctx, 'BATTERY', 30, 190, 12, DIM, 700);
@@ -267,11 +273,12 @@ export function drawGroundHud(ctx, state, site) {
   bar(ctx, 30, 240, 300, 6, state.ship.hull / 100, state.ship.hull < 35 ? RED : '#c9d3e0');
   text(ctx, 'RETURN WINDOW', 30, 270, 12, DIM, 700);
   text(ctx, clock(windowLeft(state)), 332, 272, 20, windowLeft(state) < 60 ? RED : INK, 800, 'right');
-  cargoRow(ctx, state, 30, 304);
-  refitRow(ctx, state, 30, 330);
   logPanel(ctx, state, 136);
-  // The board grows with the contract table, so it is anchored to the bottom edge.
-  contractBoard(ctx, state, 16, VIEW.height - 16 - (BOARD_TOP + CONTRACTS.length * BOARD_ROW), 420);
+  if (onPad) {
+    cargoRow(ctx, state, 30, 304);
+    refitRow(ctx, state, 30, 330);
+    contractBoard(ctx, state, 16, VIEW.height - 16 - (BOARD_TOP + CONTRACTS.length * BOARD_ROW), 420);
+  }
   if (site !== null) {
     const x = VIEW.width / 2 - 150;
     const y = VIEW.height - 64;

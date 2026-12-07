@@ -1,7 +1,8 @@
 // ROLE: the look of every place and of the ship. One painter per body kind (station, rock, ice,
 // ocean, lava, gas giant, ruin, star, beacon), each drawn lit from the same side with a night-side
-// shadow and an atmosphere rim, plus the SKIFF, the player's ship: a needle nose, swept twin booms
-// and an amber drive, drawn at a fixed size so it always reads.
+// shadow and an atmosphere rim, plus the SKIFF, the player's ship: a needle nose with a glass
+// canopy, swept twin booms ending in drive pods, panel seams and the same upper-left light, and an
+// amber drive flame, drawn big enough that its silhouette always reads.
 import { makeRandom } from './random.js';
 
 /** Where the light comes from (unit vector, screen space): the upper left. */
@@ -360,6 +361,31 @@ export function paintShip(ctx, x, y, angle, size, burning, time) {
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
+  // Lit from the upper left like the planets: the far wing and belly fall into shade.
+  const shade = ctx.createLinearGradient(0, -13, 0, 13);
+  shade.addColorStop(0, 'rgba(255,255,255,0.25)');
+  shade.addColorStop(0.5, 'rgba(255,255,255,0)');
+  shade.addColorStop(1, 'rgba(40,52,74,0.45)');
+  ctx.fillStyle = shade;
+  ctx.fill();
+  // Panel seams down the spine and across each boom.
+  ctx.strokeStyle = 'rgba(60,72,94,0.55)';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(14, 0);
+  ctx.lineTo(-10, 0);
+  ctx.moveTo(-2, -7);
+  ctx.lineTo(-9, -7);
+  ctx.moveTo(-2, 7);
+  ctx.lineTo(-9, 7);
+  ctx.stroke();
+  // Twin drive pods at the back of the booms, glowing a cool idle blue when the engine is cold.
+  ctx.fillStyle = '#5a6577';
+  ctx.fillRect(-14, -11, 4, 4);
+  ctx.fillRect(-14, 7, 4, 4);
+  ctx.fillStyle = burning ? '#ffd27a' : 'rgba(127,220,255,0.9)';
+  ctx.fillRect(-15, -10, 1.5, 2);
+  ctx.fillRect(-15, 8, 1.5, 2);
   ctx.fillStyle = '#d2452f';
   ctx.beginPath();
   ctx.moveTo(-6, -13);
@@ -379,6 +405,14 @@ export function paintShip(ctx, x, y, angle, size, burning, time) {
   ctx.lineTo(4, -2);
   ctx.lineTo(2, 0);
   ctx.lineTo(4, 2);
+  ctx.closePath();
+  ctx.fill();
+  // A glint on the canopy, so the cockpit reads as glass.
+  ctx.fillStyle = 'rgba(127,220,255,0.85)';
+  ctx.beginPath();
+  ctx.moveTo(9, -0.3);
+  ctx.lineTo(5, -1.4);
+  ctx.lineTo(4.4, -0.3);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#ffb347';

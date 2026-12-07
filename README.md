@@ -63,14 +63,14 @@ It is plain HTML, canvas and ES modules: no library, no network request, no buil
 | `game/src/world.js` | the rules of a run: scans, reveals, swings, hazards, towing, win and loss |
 | `game/src/surface.js` | the rules of the ground: drop, drive, battery, dig, lift off, contracts |
 | `game/src/painters.js` | the look of each kind of place and of the skiff |
-| `game/src/render.js` | the space view through the follow camera, with the swing arc and scan pointers |
-| `game/src/chart.js` | the sector chart and the end screen's route map |
+| `game/src/render.js` | the space view through the follow camera (the skiff grows when the camera closes in), with the swing arc and scan pointers |
+| `game/src/chart.js` | the sector chart (with the next two legs priced in distance, fuel and seconds) and the end screen's route map |
 | `game/src/render-surface.js` | the ground view: terrain, landmark, sites, hazards, lander, rover |
-| `game/src/hud.js` | fuel, hull, window, log, next-world card, battery, hold, contract board, chart legend |
+| `game/src/hud.js` | fuel, hull, window, log, next-world card, battery; on the lander pad the hold, refits and contract board; chart legend |
 | `game/src/screens.js` | the title card and the end-of-run score card |
 | `game/src/input.js` | keyboard and touch controls |
 | `game/src/pilot.js` | the demo pilot that flies (and drives) the title screen and the screenshot scenes |
-| `game/src/shots.js` | the 4 screenshot scenes (`?shot=ground`, `swing`, `chart`, `home`) |
+| `game/src/shots.js` | the screenshot scenes (`?shot=swing` the cover, `ground`, `ice`, `chart`, `home`); shots.json shoots the first four |
 | `game/src/main.js` | the loop and the screens |
 | `main.ts` | hands the game in for make.fun |
 

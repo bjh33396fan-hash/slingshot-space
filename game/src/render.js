@@ -354,23 +354,26 @@ export function drawSpace(ctx, state, cam, plan, near, time) {
   revealPointers(ctx, cam, state);
   const s = toScreen(cam, state.ship.x, state.ship.y);
   // A soft halo so the skiff's silhouette reads against planets and black alike, then the ship
-  // itself at a size a judge sees on a small cover, with its name beside it.
-  const halo = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, 46);
+  // itself at a size a judge sees on a small cover, with its name beside it. Close in (a hero
+  // shot round a planet) the skiff grows with the zoom, up to a cap.
+  const size = Math.round(Math.min(100, Math.max(56, (56 * cam.zoom) / 0.36)));
+  const glow = size * 0.82;
+  const halo = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, glow);
   halo.addColorStop(0, 'rgba(255,220,170,0.22)');
   halo.addColorStop(1, 'rgba(255,220,170,0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(s.x, s.y, 46, 0, Math.PI * 2);
+  ctx.arc(s.x, s.y, glow, 0, Math.PI * 2);
   ctx.fill();
-  paintShip(ctx, s.x, s.y, state.ship.angle, 56, state.ship.burning, time);
+  paintShip(ctx, s.x, s.y, state.ship.angle, size, state.ship.burning, time);
   ctx.save();
   ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(3,5,12,0.85)';
-  ctx.strokeText('SKIFF', s.x + 34, s.y - 26);
+  ctx.strokeText('SKIFF', s.x + size * 0.6, s.y - size * 0.46);
   ctx.fillStyle = '#ffb454';
-  ctx.fillText('SKIFF', s.x + 34, s.y - 26);
+  ctx.fillText('SKIFF', s.x + size * 0.6, s.y - size * 0.46);
   ctx.restore();
   driftArrow(ctx, s, state.ship);
 }

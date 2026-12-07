@@ -42,7 +42,7 @@ function fit() {
  * Draw one whole frame of `state` on `screen`; `focus`, a body, holds it near the centre with the
  * ship in view, and `shift` moves that view right by so many screen pixels (to clear a side card).
  */
-function frame(state, screen, zoom, time, focus = null, shift = 0, view = null) {
+function frame(state, screen, zoom, time, focus = null, shift = 0, view = null, lean = 0.15) {
   ctx.save();
   fit();
   const plan = course(state, FORECAST.seconds, FORECAST.every, STEP);
@@ -57,7 +57,8 @@ function frame(state, screen, zoom, time, focus = null, shift = 0, view = null) 
     drawGroundHud(ctx, state, diggable(state));
   } else {
     const near = state.phase === 'fly' ? scannable(state) : null;
-    const cam = focus === null ? followCamera(state, zoom) : { x: focus.x + (state.ship.x - focus.x) * 0.15 + shift / zoom, y: focus.y + (state.ship.y - focus.y) * 0.15, zoom };
+    // `lean` is how far the focus camera leans from the body towards the ship (0 body, 1 ship).
+    const cam = focus === null ? followCamera(state, zoom) : { x: focus.x + (state.ship.x - focus.x) * lean + shift / zoom, y: focus.y + (state.ship.y - focus.y) * lean, zoom };
     drawSpace(ctx, state, cam, state.phase === 'fly' ? plan : null, near, time);
     if (screen === 'title') drawTitle(ctx);
     else {
@@ -81,7 +82,7 @@ const shot = params.get('shot');
 
 if (shot !== null) {
   const staged = stageShot(shot);
-  frame(staged.state, staged.screen, staged.zoom, staged.state.time, staged.focus, staged.shift, staged.view);
+  frame(staged.state, staged.screen, staged.zoom, staged.state.time, staged.focus, staged.shift, staged.view, staged.lean);
   document.title = 'shot ready';
 } else {
   attachInput(canvas);

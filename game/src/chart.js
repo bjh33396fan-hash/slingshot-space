@@ -1,7 +1,9 @@
 // ROLE: the two maps of the whole Halyard Reach. The sector chart (M): all 20 places at once,
 // charted ones named with what a scan still pays and whether the rover can land, a gold ring and
 // dig count on each world the rover has worked, which worlds still hold a refit, the hazard
-// zones, the route flown so far as one bold line, the dashed course ahead and the skiff. And the
+// zones, the route flown so far as one bold line, the dashed course ahead, the skiff, and the next
+// choice priced: a dotted leg to each of the two nearest unscanned worlds with its distance, the
+// fuel the turn burns and the seconds it takes off the window. And the
 // end screen's route map: the same Reach shifted left of the score card, only the worlds you
 // scanned named, a gold ring on each world the rover dug, and where the Far Beacon was grappled.
 import { BODIES } from './worlds.js';
@@ -9,6 +11,7 @@ import { VIEW } from './config.js';
 import { paintBody, paintShip } from './painters.js';
 import { surfaceOf } from './surface.js';
 import { refitAt } from './refits.js';
+import { fuelForTurn } from './physics.js';
 import { backdrop, courseLine, hazards, label, routeLine, toScreen, towLine } from './render.js';
 
 /** The camera that fits the whole sector on screen, leaving room for the chart's panels. */
@@ -76,6 +79,7 @@ export function drawChart(ctx, state, plan, time) {
     label(ctx, p.x, body.kind === 'port' ? p.y - r - 26 : p.y + r + 16, known ? body.name.toUpperCase() : '?', sub, tint);
   }
   towLine(ctx, cam, state, time);
+  if (!state.tow) choices(ctx, cam, state);
   const s = toScreen(cam, state.ship.x, state.ship.y);
   ctx.save();
   ctx.strokeStyle = 'rgba(255,180,84,0.9)';
@@ -86,6 +90,60 @@ export function drawChart(ctx, state, plan, time) {
   ctx.restore();
   paintShip(ctx, s.x, s.y, state.ship.angle, 40, state.ship.burning, time);
   label(ctx, s.x, s.y - 52, 'SKIFF', `FUEL ${Math.round(state.ship.fuel)}`, '#ffb454');
+}
+
+/** Speed the skiff holds between worlds on a good run, used to price a leg in seconds. */
+const CRUISE = 190;
+
+/**
+ * The next decision, priced on the chart: a dotted leg from the skiff to each of the two nearest
+ * charted worlds not yet scanned, tagged with how far it is, the fuel the turn towards it burns
+ * and the seconds it costs off the return window.
+ */
+function choices(ctx, cam, state) {
+  const ship = state.ship;
+  const speed = Math.hypot(ship.vx, ship.vy);
+  const heading = Math.atan2(ship.vy, ship.vx);
+  const near = BODIES.filter((body) => state.known.has(body.id) && body.scan !== null && !state.scanned.has(body.id))
+    .map((body) => ({ body, d: Math.hypot(body.x - ship.x, body.y - ship.y) - body.r }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 2);
+  const s = toScreen(cam, ship.x, ship.y);
+  for (const { body, d } of near) {
+    const p = toScreen(cam, body.x, body.y);
+    let turn = Math.atan2(body.y - ship.y, body.x - ship.x) - heading;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const fuel = Math.round(fuelForTurn(speed, turn));
+    const seconds = Math.round(d / Math.max(speed, CRUISE));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.restore();
+    // The price sits just past the world, on the far side from the skiff, clear of the labels round it.
+    const len = Math.hypot(p.x - s.x, p.y - s.y) || 1;
+    const mx = p.x + ((p.x - s.x) / len) * 64;
+    const my = p.y + ((p.y - s.y) / len) * 64;
+    const tag = `${Math.round(d).toLocaleString('en-US')} m · ~${fuel} fuel · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    ctx.save();
+    ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(tag).width + 16;
+    ctx.fillStyle = 'rgba(10,14,24,0.85)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(mx - w / 2, my - 12, w, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f1f4fa';
+    ctx.textAlign = 'center';
+    ctx.fillText(tag, mx, my + 4);
+    ctx.restore();
+  }
 }
 
 /** The end screen's map: the whole run at a glance, left of the score card. */
